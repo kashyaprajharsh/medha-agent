@@ -73,7 +73,7 @@ async fn a_stored_result_is_read_by_path_and_the_store_cannot_be_written() {
     let path = kept.display().to_string();
     let read = format!(
         "read {}",
-        json!({"path": path, "offset": 59990, "limit": 5})
+        json!({"path": path, "offset": 59990, "limit": 10})
     );
     assert_eq!(
         asked_while(&mut client, &chat, &[read]).await,

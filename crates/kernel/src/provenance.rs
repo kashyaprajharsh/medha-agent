@@ -1,6 +1,6 @@
 //! Stable model-facing boundaries; durable messages retain their original text.
 
-use crate::{CompiledContext, ContentPart, TrustLabel};
+use crate::{CompiledContext, ContentPart, Role, TrustLabel};
 use regex::Regex;
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -76,6 +76,28 @@ pub fn for_model(context: &CompiledContext) -> Cow<'_, CompiledContext> {
                 ContentPart::ToolResult(part) => part.content = boundary(&part.content, trust),
                 _ => {}
             }
+        }
+    }
+    Cow::Owned(context)
+}
+
+/// `context` with `note` before its first user message, in both views, never stored.
+pub fn with_note<'a>(context: Cow<'a, CompiledContext>, note: Option<&str>) -> Cow<'a, CompiledContext> {
+    let Some(note) = note.filter(|note| !note.is_empty()) else {
+        return context;
+    };
+    let mut context = context.into_owned();
+    if let Some(first) = context.messages.iter_mut().find(|m| m.role == Role::User) {
+        first.content.insert_str(0, note);
+    }
+    let first = context.ordered.iter_mut().flatten().find(|m| m.role == Role::User);
+    if let Some(first) = first {
+        match first.parts.first_mut() {
+            Some(ContentPart::Text(part)) => part.text.insert_str(0, note),
+            _ => first.parts.insert(
+                0,
+                ContentPart::Text(crate::TextPart { text: note.to_owned(), provider_state: Vec::new() }),
+            ),
         }
     }
     Cow::Owned(context)

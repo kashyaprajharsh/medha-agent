@@ -1035,6 +1035,11 @@ pub trait Provider: Send + Sync + 'static {
         None
     }
 
+    /// Output cap sent when none is requested; the kernel lowers it to the room left at send time.
+    fn default_output_cap(&self) -> Option<u64> {
+        None
+    }
+
     /// Learn a concrete limit reported by the provider. Implementations must
     /// ignore guesses; the kernel only calls this with an explicitly parsed
     /// value from the rejected response.
@@ -1090,6 +1095,19 @@ pub trait Provider: Send + Sync + 'static {
     ) -> Result<Option<PreparedModelRequest>, ProviderError> {
         Ok(None)
     }
+
+    /// This request without the thinking fields the server `refused`; later requests in this
+    /// process leave them out too. `None` when it carried none of them.
+    fn without_thinking_field(
+        &self,
+        _request: &PreparedModelRequest,
+        _refused: crate::ThinkingFields,
+    ) -> Result<Option<PreparedModelRequest>, ProviderError> {
+        Ok(None)
+    }
+
+    /// The request sent without refused thinking fields succeeded: remember the refusal.
+    fn keep_thinking_refusal(&self) {}
 
     /// Whether this server is sent a model's earlier thinking back with each request.
     fn replays_reasoning(&self) -> bool {

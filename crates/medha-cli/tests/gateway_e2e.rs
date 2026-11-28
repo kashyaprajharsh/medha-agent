@@ -55,7 +55,7 @@ fn answer(mut stream: TcpStream, seen: &mpsc::Sender<Value>) {
         .iter()
         .rev()
         .find(|m| m["role"] == "user")
-        .map(|m| m["content"].to_string())
+        .map(|m| json!(persons_words(m["content"].as_str().unwrap_or_default())).to_string())
         .unwrap_or_default();
     let ran = messages.iter().any(|m| m["role"] == "tool");
     let delta = if asked.contains("RUN") && !ran {
@@ -365,8 +365,15 @@ fn user_texts(body: &Value) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter(|message| message["role"] == "user")
-        .map(|message| message["content"].to_string())
+        .map(|message| json!(persons_words(message["content"].as_str().unwrap_or_default())).to_string())
         .collect()
+}
+
+/// The person's words, without the chat's details Medha puts before its first message.
+fn persons_words(text: &str) -> &str {
+    text.strip_prefix("<environment>\n")
+        .and_then(|rest| rest.split_once("\n</environment>\n\n"))
+        .map_or(text, |(_, words)| words)
 }
 
 /// The client joins the backend from outside any async runtime, so each test makes its own after.

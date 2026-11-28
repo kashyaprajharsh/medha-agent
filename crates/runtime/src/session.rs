@@ -360,6 +360,7 @@ pub async fn start(
     if let Some(auxiliary) = auxiliary_vision {
         kernel = kernel.with_vision(auxiliary);
     }
+    kernel = kernel.with_chat_note(prompt::scratch_note(&scratch));
     if let Some(progressive_context) = progressive_context {
         kernel = kernel.with_progressive_context(progressive_context);
     }

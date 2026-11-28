@@ -62,7 +62,14 @@ pub async fn endpoint_with_requests() -> (String, Arc<Mutex<Vec<(String, String)
                 let last = request["messages"]
                     .as_array()
                     .and_then(|all| all.iter().rev().find(|m| m["role"] == "user"))
-                    .map(|m| m["content"].as_str().unwrap_or_default().to_string())
+                    .map(|m| {
+                        // The person's words, without the chat's details Medha puts before its first message.
+                        let text = m["content"].as_str().unwrap_or_default();
+                        text.strip_prefix("<environment>\n")
+                            .and_then(|rest| rest.split_once("\n</environment>\n\n"))
+                            .map_or(text, |(_, words)| words)
+                            .to_string()
+                    })
                     .unwrap_or_default();
                 let model = request["model"].as_str().unwrap_or_default().to_string();
                 seen.lock().unwrap().push((model, last.clone()));

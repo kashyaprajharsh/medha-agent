@@ -1,30 +1,110 @@
-//! Whether a server must be sent a model's earlier thinking back.
+//! How a model's earlier thinking goes back to a chat-protocol server.
 //!
-//! Some models refuse a request whose earlier assistant turns lack their
-//! thinking; most servers refuse one that carries it. So it is sent only when
-//! the model catalogue says this model wants it under `reasoning_content`, or
-//! the person said so for a server the catalogue does not know.
+//! A thinking model works across tool calls; without its earlier thinking it
+//! plans each step again. So it goes back by default. Hosts whose schema has no
+//! such field get none, and a server that refuses it is remembered.
 
 use crate::ProviderProfile;
 use crate::catalogue::ProviderRecord;
 use crate::models_dev::ModelMeta;
 use std::collections::BTreeMap;
 
-/// The one field the chat protocol can carry thinking back in.
+/// The field most chat servers read thinking back from.
 const FIELD: &str = "reasoning_content";
 
-/// Whether earlier assistant turns go to this server with their thinking.
-pub(crate) fn expected(profile: &ProviderProfile) -> bool {
+/// Hosts whose message schema refuses any thinking field.
+const STRICT_HOSTS: [&str; 5] = [
+    "mistral.ai",
+    "groq.com",
+    "cerebras.ai",
+    "sambanova.ai",
+    "hunyuan.cloud.tencent.com",
+];
+
+/// Models that refuse a tool-call turn sent back without its thinking.
+const PADDED_MODELS: [&str; 2] = ["deepseek", "mimo"];
+const PADDED_HOSTS: [&str; 4] = ["api.deepseek.com", "api.kimi.com", "moonshot.ai", "moonshot.cn"];
+
+/// How earlier assistant turns carry their thinking.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Echo {
+    /// In `reasoning_content`.
+    pub content: bool,
+    /// In `reasoning`, which some local servers read instead.
+    pub reasoning: bool,
+    /// On every assistant turn, a blank in `reasoning_content` where there was none.
+    pub pad: bool,
+}
+
+impl Echo {
+    pub(crate) const OFF: Echo = Echo { content: false, reasoning: false, pad: false };
+    pub(crate) const PADDED: Echo = Echo { content: true, reasoning: false, pad: true };
+
+    pub(crate) fn sends(self) -> bool {
+        self.content || self.reasoning
+    }
+}
+
+/// How this server is sent thinking, without the fields it `refused` before.
+pub(crate) fn mode(profile: &ProviderProfile, refused: kernel::ThinkingFields) -> Echo {
     let listed = || {
         let data = crate::catalogue::snapshot();
         listed_in(profile, &data.providers, &data.entries)
     };
-    decided(profile.reasoning_echo, listed)
+    let host = reqwest::Url::parse(&profile.base_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+        .unwrap_or_default();
+    decided(profile.reasoning_echo, &host, &profile.model, refused, listed)
 }
 
-/// The person's own setting wins; without one, what the catalogue records.
-fn decided(set: Option<bool>, listed: impl FnOnce() -> Option<String>) -> bool {
-    set.unwrap_or_else(|| listed().as_deref() == Some(FIELD))
+/// The person's setting wins; then strict hosts, models that demand it, and the default. A field
+/// the server refused is left out whatever the model, since a refusal proves it cannot be required.
+fn decided(
+    set: Option<bool>,
+    host: &str,
+    model: &str,
+    refused: kernel::ThinkingFields,
+    listed: impl FnOnce() -> Option<String>,
+) -> Echo {
+    let under = |domain: &&str| host == *domain || host.ends_with(&format!(".{domain}"));
+    let model = model.to_ascii_lowercase();
+    let wanted = match set {
+        Some(false) => Echo::OFF,
+        Some(true) => Echo::PADDED,
+        None if STRICT_HOSTS.iter().any(under) => Echo::OFF,
+        None if PADDED_HOSTS.iter().any(under)
+            || PADDED_MODELS.iter().any(|name| model.contains(name))
+            || listed().as_deref() == Some(FIELD) =>
+        {
+            Echo::PADDED
+        }
+        None => Echo { content: true, reasoning: local(host), pad: false },
+    };
+    if set.is_some() {
+        return wanted;
+    }
+    Echo {
+        content: wanted.content && !refused.content,
+        reasoning: wanted.reasoning && !refused.reasoning,
+        pad: wanted.pad && !refused.content,
+    }
+}
+
+/// A server on this machine or its network: loopback, private, link-local, mDNS or a bare name.
+fn local(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if host == "localhost" || host.ends_with(".local") || host.ends_with(".internal") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
+        }
+        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00,
+        Err(_) => !host.is_empty() && !host.contains('.'),
+    }
 }
 
 /// The field the catalogue says this model, on this server, wants its thinking in.

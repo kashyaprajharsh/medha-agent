@@ -10,6 +10,19 @@ const CONTEXT: usize = 3;
 /// Longest line shown whole. A minified or generated file's lines are cut,
 /// with the cut marked, so one line cannot fill a page.
 const MAX_LINE: usize = 2_000;
+/// Longest command label: enough to tell which command a result belongs to.
+const COMMAND_LABEL: usize = 120;
+
+/// A command named by its first line: the model already holds the whole command in its call,
+/// and a stored result still needs a name when it is paged back later.
+fn command_label(command: &str) -> String {
+    let first = command.lines().next().unwrap_or_default();
+    match first.char_indices().nth(COMMAND_LABEL) {
+        Some((cut, _)) => format!("{}…", &first[..cut]),
+        None if first.len() < command.trim_end().len() => format!("{first} …"),
+        None => first.to_owned(),
+    }
+}
 
 /// A command's result as text. Errors come before results: when a long result
 /// is cut to its start and end, the start shows the first errors and the end
@@ -18,16 +31,20 @@ pub(crate) fn shell_run(payload: &Value) -> Option<String> {
     let object = payload.as_object()?;
     let command = payload["command"].as_str()?;
     // Where it ran is the model's own choice, or the workspace; the record keeps it.
-    let mut view = format!("$ {command}\n");
+    let mut view = format!("$ {}\n", command_label(command));
     match payload["exit_code"].as_i64() {
         Some(code) => view.push_str(&format!("exit code: {code}\n")),
         None if payload["status"] == "running" => {}
         None => view.push_str("exit code: none (the command did not finish)\n"),
     }
-    const SHOWN: [&str; 8] = [
+    if let Some(seconds) = payload["wall_time_s"].as_f64() {
+        view.push_str(&format!("wall time: {seconds:.1} s\n"));
+    }
+    const SHOWN: [&str; 9] = [
         "command",
         "workdir",
         "exit_code",
+        "wall_time_s",
         "stdout",
         "stderr",
         "stdout_truncated",

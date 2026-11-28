@@ -95,6 +95,51 @@ pub(crate) fn reasoning_setting(lower: &str) -> bool {
         || UNSUPPORTED.iter().any(|said| lower.contains(said))
 }
 
+/// The server's message schema has no field for the earlier thinking sent back in a chat message.
+pub(crate) fn thinking_field(lower: &str) -> bool {
+    let named = thinking_fields_refused(lower);
+    named.content || named.reasoning
+}
+
+/// Which thinking fields a chat message carried that the server refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ThinkingFields {
+    pub content: bool,
+    pub reasoning: bool,
+}
+
+/// The thinking fields an unknown-field refusal names; the bare `reasoning` counts only on a
+/// message path, since at the top level it is the reasoning setting.
+pub fn thinking_fields_refused(lower: &str) -> ThinkingFields {
+    const UNKNOWN_FIELD: [&str; 12] = [
+        "extra inputs are not permitted",
+        "is unsupported",
+        "unsupported parameter",
+        "unsupported_parameter",
+        "no such field",
+        "unknown field",
+        "unrecognized request argument",
+        "unrecognized field",
+        "unknown parameter",
+        "unexpected field",
+        "additional propert",
+        "unknown key",
+    ];
+    if !UNKNOWN_FIELD.iter().any(|said| lower.contains(said)) {
+        return ThinkingFields::default();
+    }
+    let word = |at: usize, len: usize| {
+        let part = |c: char| c.is_alphanumeric() || c == '_';
+        !lower[..at].chars().next_back().is_some_and(part)
+            && !lower[at + len..].chars().next().is_some_and(part)
+    };
+    let content = lower.match_indices("reasoning_content").any(|(at, _)| word(at, "reasoning_content".len()));
+    let reasoning = lower.match_indices("reasoning").any(|(at, _)| {
+        word(at, "reasoning".len()) && lower[..at].rfind("messages").is_some_and(|m| at - m <= 80)
+    });
+    ThinkingFields { content, reasoning }
+}
+
 /// The server could not open reasoning it sealed earlier: its key rotated, or another
 /// gateway wrapped the request. Every wording here was met on a real endpoint.
 pub(crate) fn stale_reasoning(lower: &str) -> bool {

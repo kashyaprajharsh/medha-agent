@@ -11,6 +11,7 @@ const MAIN: Limit[] = [
 ];
 const MORE: Limit[] = [
   { key: "max_turns", label: "Steps", text: "Stop work on a message after this many steps. A step is the model replying once, usually to use a tool." },
+  { key: "agent_max_turns", label: "Steps per agent", text: "Stop each agent Medha starts after this many steps. Empty means 100." },
   { key: "max_tokens", label: "Tokens", text: "Stop work on a message after using this many tokens." },
   { key: "background_wakes", label: "Replies to finished commands", text: "How many times in a row Medha may reply by itself when a background command finishes." },
   { key: "max_parallel_tools", label: "Tools at once", text: "How many tools may run at the same time." },
@@ -18,7 +19,7 @@ const MORE: Limit[] = [
   { key: "tool_round_bytes", label: "Largest set of results, in bytes", text: "The same, for all the results of one step together." },
 ];
 
-/** The project's `[budget]` in `medha.lock`, for people who do not edit that file by hand. */
+/** The project's `[budget]` and `[agents] max_turns` in `medha.lock`, for people who do not edit that file by hand. */
 export function Limits() {
   const api = useWorkspaceApi();
   const [values, setValues] = useState<Values>();

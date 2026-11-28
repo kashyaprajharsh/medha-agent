@@ -254,5 +254,6 @@ pub(super) fn spawn(
         net_flag: None,
         owned_cancel: Some(owned_cancel),
         terminal: None,
+        released: std::sync::atomic::AtomicBool::new(false),
     })
 }

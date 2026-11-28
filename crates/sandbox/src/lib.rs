@@ -1757,6 +1757,8 @@ pub struct ExecInvocation<'a> {
     prompted: Vec<(PathBuf, permissions::PermissionType)>,
     /// The user approved this one run outside the jail.
     outside_sandbox: bool,
+    /// A process the command leaves running with its output redirected lives on.
+    keep_detached: bool,
 }
 
 impl<'a> ExecInvocation<'a> {
@@ -1770,7 +1772,14 @@ impl<'a> ExecInvocation<'a> {
             working_dir: None,
             prompted: Vec::new(),
             outside_sandbox: access.outside_sandbox,
+            keep_detached: false,
         }
+    }
+
+    /// Let what the command leaves running with its output redirected live on, as a shell does.
+    pub fn keeping_detached(mut self) -> Self {
+        self.keep_detached = true;
+        self
     }
 
     /// Inside the OS jail, a failure may be a policy denial rather than the command's own.
@@ -1809,6 +1818,12 @@ impl<'a> ExecInvocation<'a> {
                 "strict cleanup cannot run a command outside its container".into(),
             ));
         }
+        // A backend that promises strict cleanup leaves nothing running behind a command.
+        let limits = if self.keep_detached && !self.backend().requires_strict_cleanup() {
+            limits.keeping_detached()
+        } else {
+            limits
+        };
         self.backend()
             .spawn_owned(&self.request, self.working_dir.as_deref(), limits)
     }

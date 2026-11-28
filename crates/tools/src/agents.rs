@@ -119,6 +119,9 @@ impl kernel::Executor for Rebound {
     fn send_to_background(&self) -> bool {
         self.inner.send_to_background()
     }
+    fn end_tasks(&self) {
+        self.inner.end_tasks();
+    }
 
     async fn prepare_effect(
         &self,
@@ -342,9 +345,9 @@ impl Tool for AgentSpawn {
          a private checkout and returns a patch plus its build result. Writing children cannot \
          see each other\'s changes.\n\
          \n\
-         A child cannot see this conversation or ask you anything: put every path, error and \
-         constraint in the objective, including any language, tone or format the user asked \
-         for. Give `contract` when the answer needs a shape. A child cannot use a tool you lack; \
+         A child cannot ask you anything, and cannot see this conversation unless `fork` gives \
+         it: put every path, error and constraint in the objective, including any language, \
+         tone or format the user asked for. Give `contract` when the answer needs a shape. A child cannot use a tool you lack; \
          it can message any running agent but only steer or stop its own; a read-only child \
          cannot delegate."
     }
@@ -414,7 +417,6 @@ impl Tool for AgentSpawn {
                     "items": { "type": "string" },
                     "description": "Narrow the child to these tools, named as registered (web, shell.exec, read). Usually omit it: a child cannot ask for what it lacks. Cannot exceed yours; reading files is always kept."
                 },
-                "max_turns": { "type": "integer", "description": "Turn ceiling, clamped to what remains" },
                 "wait": {
                     "type": "boolean",
                     "description": "Hold this call and return the report here, with a failure as this call's error. Use it when you cannot go on without the result; otherwise reports arrive on their own. The person typing detaches it and the agent keeps running."
@@ -441,7 +443,6 @@ impl Tool for AgentSpawn {
                             "name": { "type": "string" },
                             "contract": { "type": "string" },
                             "tools": { "type": "array", "items": { "type": "string" } },
-                            "max_turns": { "type": "integer" },
                             "write": { "type": "boolean" },
                             "fork": { "type": "string" }
                         },
@@ -737,15 +738,6 @@ fn parse_agent_spec(args: &Value) -> Result<orchestrator::AgentSpec, ToolError> 
                 .ok_or_else(|| ToolError::Args(format!("'{key}' must be a string"))),
         }
     };
-    let max_turns = match args.get("max_turns") {
-        None => None,
-        Some(value) => Some(
-            value
-                .as_u64()
-                .ok_or_else(|| ToolError::Args("'max_turns' must be an integer".into()))?
-                .min(u32::MAX as u64) as u32,
-        ),
-    };
     let write = match args.get("write") {
         None => false,
         Some(value) => value
@@ -758,7 +750,8 @@ fn parse_agent_spec(args: &Value) -> Result<orchestrator::AgentSpec, ToolError> 
         objective_trust: Some(kernel::provenance::execution_trust()),
         contract: optional_string("contract")?,
         tools: optional_string_list(args, "tools")?,
-        max_turns,
+        // The person's `[agents] max_turns` decides; a model cannot know how many steps work takes.
+        max_turns: None,
         write,
         fork: parse_fork(args)?,
     })

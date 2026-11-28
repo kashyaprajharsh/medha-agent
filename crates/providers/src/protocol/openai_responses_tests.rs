@@ -100,6 +100,7 @@ fn body(profile: &ProviderProfile, messages: Vec<ModelMessage>) -> Result<Value,
             scope: &RequestScope::default(),
             stable_system: None,
             replay_after: None,
+            thinking_refused: kernel::ThinkingFields::default(),
         },
     )
 }

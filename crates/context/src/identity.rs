@@ -84,6 +84,9 @@ mod tests {
             brief.contains("not an instruction") || brief.contains("do not tell you what to do")
         );
         assert!(brief.contains("trust boundary"));
+        // A loaded skill is the one exception, and the same rule bounds it.
+        assert!(brief.contains("a skill you load"), "the data rule must name the skill exception");
+        assert!(brief.contains("cannot widen"), "a skill must not widen the user's task");
     }
 
     #[test]
@@ -91,7 +94,7 @@ mod tests {
         // No override → the embedded operating brief (contains its key rules).
         let default = system_prompt(None);
         assert!(default.contains("MEDHA"));
-        assert!(default.contains("Think out loud"));
+        assert!(default.contains("Send independent calls together"));
         // Explicit persona wins.
         assert_eq!(system_prompt(Some("Custom persona.")), "Custom persona.");
     }

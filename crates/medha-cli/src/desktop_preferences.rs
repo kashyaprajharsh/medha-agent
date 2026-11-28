@@ -468,15 +468,21 @@ fn handle_sync(method: &str, params: &Value, workspace: &Path) -> Result<Value> 
             Ok(json!({"saved": true}))
         }
         "settings.budget" => {
-            let lock = lockfile::MedhaLock::load(workspace.join("medha.lock"))?;
-            let budget = lock.map(|lock| lock.budget).unwrap_or_default();
-            Ok(json!({"limits": budget}))
+            let path = workspace.join("medha.lock");
+            let lock = lockfile::MedhaLock::load(&path)?;
+            let mut limits =
+                serde_json::to_value(lock.map(|lock| lock.budget).unwrap_or_default())?;
+            let written = std::fs::read_to_string(&path).ok();
+            limits["agent_max_turns"] =
+                json!(written.as_deref().and_then(crate::lock_edit::agent_turns));
+            Ok(json!({"limits": limits}))
         }
         "settings.budget.save" => {
             let key = text(params, "key")?;
             let value = params.get("value").filter(|value| !value.is_null());
-            edit_lock(workspace, |current| {
-                crate::lock_edit::set_budget_limit(current, key, value)
+            edit_lock(workspace, |current| match key {
+                "agent_max_turns" => crate::lock_edit::set_agent_turns(current, value),
+                _ => crate::lock_edit::set_budget_limit(current, key, value),
             })?;
             Ok(json!({"saved": true}))
         }

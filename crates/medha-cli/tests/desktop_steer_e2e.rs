@@ -90,10 +90,17 @@ fn user_texts(body: &Value) -> Vec<String> {
         .flatten()
         .filter(|message| message["role"] == "user")
         .map(|message| match &message["content"] {
-            Value::String(text) => text.clone(),
+            Value::String(text) => persons_words(text).to_owned(),
             other => other.to_string(),
         })
         .collect()
+}
+
+/// The person's words, without the chat's details Medha puts before its first message.
+fn persons_words(text: &str) -> &str {
+    text.strip_prefix("<environment>\n")
+        .and_then(|rest| rest.split_once("\n</environment>\n\n"))
+        .map_or(text, |(_, words)| words)
 }
 
 fn kind(frame: &Value) -> Option<&str> {

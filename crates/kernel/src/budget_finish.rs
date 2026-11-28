@@ -19,7 +19,7 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
         context.messages.push(Message::user("The task's working budget is exhausted. Give a short factual handover of completed work, checks and anything unfinished. Do not request or call tools.").carrying(TrustLabel::System));
         let mut request = self
             .provider
-            .prepare_request(&crate::provenance::for_model(&context))
+            .prepare_request(&self.model_view(&context))
             .map_err(|error| KernelError::Provider(error.to_string()))?;
         let control = crate::CompileControl::new(cancel.clone(), governor.deadline());
         let count = match self.validated_preflight(&request, &control).await {

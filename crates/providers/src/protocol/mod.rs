@@ -23,6 +23,8 @@ pub(crate) struct Settings<'a> {
     pub stable_system: Option<&'a str>,
     /// Sealed reasoning from before this moment (ms since the epoch) is not sent back.
     pub replay_after: Option<u64>,
+    /// The thinking fields this server refused in a chat message.
+    pub thinking_refused: kernel::ThinkingFields,
 }
 
 /// Milliseconds since the epoch, the clock sealed reasoning is stamped with.
@@ -79,7 +81,7 @@ pub(crate) trait Wire: Send + Sync {
     fn carries(&self, _effort: ReasoningEffort) -> bool {
         true
     }
-    fn replays_reasoning(&self, _profile: &ProviderProfile) -> bool {
+    fn replays_reasoning(&self, _profile: &ProviderProfile, _refused: kernel::ThinkingFields) -> bool {
         false
     }
 }

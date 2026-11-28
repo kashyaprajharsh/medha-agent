@@ -330,6 +330,26 @@ fn take_net_denied(payload: &mut Value) -> bool {
 
 /// A field the model actually filled. Some models send every field, unused ones as `""`, `null` or `[]`,
 /// so a tool choosing its job by a field must not count those.
+/// `replace_all` beside `edits` is each edit's own unless it sets one; `edits` still decides the shape.
+fn edit_args(args: &Value) -> std::borrow::Cow<'_, Value> {
+    if !given(args, "edits")
+        || given(args, "old_string")
+        || args.get("replace_all") != Some(&Value::Bool(true))
+    {
+        return std::borrow::Cow::Borrowed(args);
+    }
+    let mut spread = args.clone();
+    if let Some(fields) = spread.as_object_mut() {
+        fields.remove("replace_all");
+    }
+    for edit in spread["edits"].as_array_mut().into_iter().flatten() {
+        if let Some(edit) = edit.as_object_mut() {
+            edit.entry("replace_all").or_insert(Value::Bool(true));
+        }
+    }
+    std::borrow::Cow::Owned(spread)
+}
+
 pub(crate) fn given(args: &Value, key: &str) -> bool {
     match args.get(key) {
         None | Some(Value::Null) => false,
@@ -1401,6 +1421,12 @@ impl Executor for ToolRegistry {
             .is_some_and(|tasks| tasks.send_to_background())
     }
 
+    fn end_tasks(&self) {
+        if let Some(tasks) = &self.tasks {
+            tasks.end_chat();
+        }
+    }
+
     fn images_reach_model(&self, reach: bool) {
         self.images_reach_model
             .store(reach, std::sync::atomic::Ordering::Relaxed);
@@ -2196,6 +2222,7 @@ struct Edit {
 #[async_trait]
 impl Tool for Edit {
     async fn mutation_preflight(&self, args: &Value) -> Result<(), ToolError> {
+        let args = &*edit_args(args);
         if self.shape(args).is_none() {
             return Ok(());
         }
@@ -2228,8 +2255,8 @@ impl Tool for Edit {
          `new_string` (what replaces it) — it must match one place unless `replace_all` is \
          true. Give \
          `edits` to apply several substitutions to the same file atomically, in order, \
-         each seeing the previous one's result: all of them land or none do, which is \
-         cheaper and safer than repeating this tool. To create a file or replace a whole \
+         each seeing the previous one's result: all of them land or none do, so after a \
+         failure re-read, fix the mismatch and resend every edit. To create a file or replace a whole \
          file, use `write`. Returns a unified diff. Supports paths outside the workspace \
          with permission."
     }
@@ -2269,6 +2296,7 @@ impl Tool for Edit {
         })
     }
     async fn execute(&self, args: &Value) -> Result<Value, ToolError> {
+        let args = &*edit_args(args);
         // Text for a file never carries a read's line numbers, in any shape.
         const TEXTS: [&str; 2] = ["old_string", "new_string"];
         let single = TEXTS.into_iter().map(|field| (field, &args[field]));
@@ -2301,6 +2329,7 @@ impl Tool for Edit {
     /// merged tool that forgot it would have the operator approving a write
     /// they cannot see.
     async fn preview(&self, args: &Value) -> Option<String> {
+        let args = &*edit_args(args);
         match self.shape(args)? {
             Shape::Many => self.many.preview(args).await,
             Shape::Replace => self.replace.preview(args).await,
@@ -5616,9 +5645,12 @@ impl ShellExec {
              them. Set network=true for installs and downloads; access is requested before it \
              runs. Outside the workspace, name absolute folders in read_paths or write_paths.",
             syntax,
-            "Do not pipe into head or tail: long output is already shortened, and a pipeline's \
-             status hides a failure. Writing \
+            "Do not pipe into head or tail or silence errors: long output is already shortened \
+             and stored whole, and a pipeline's status hides a failure. Write and run a \
+             throwaway script in one command, not a file write and then a run. Writing \
              commands are backed up for undo. To see a web page, use read with render: true.",
+            "A `cmd > log 2>&1 &` process keeps running after the command and is named in \
+             the result; all else ends with it.",
         ]
         .join(" ");
         Self {
@@ -5635,8 +5667,12 @@ struct ShellPlan {
     command: String,
     workdir: std::path::PathBuf,
     timeout_s: Option<u64>,
+    /// A `timeout_s` past the maximum, run at the maximum instead of failing the call.
+    asked_timeout_s: Option<u64>,
     access: kernel::ExecutionAccess,
     background: bool,
+    /// Outlives this chat closing, until stopped.
+    keep_running: bool,
     tty: bool,
     notify_every: Option<std::time::Duration>,
 }
@@ -5648,6 +5684,13 @@ impl ShellPlan {
             .get("background")
             .map_or(Some(false), Value::as_bool)
             .ok_or_else(|| ToolError::Args("background must be a boolean".into()))?;
+        let keep_running = args
+            .get("keep_running")
+            .map_or(Some(false), Value::as_bool)
+            .ok_or_else(|| ToolError::Args("keep_running must be a boolean".into()))?;
+        if keep_running && !background {
+            return Err(ToolError::Args("keep_running needs background: true".into()));
+        }
         let tty = args
             .get("tty")
             .map_or(Some(false), Value::as_bool)
@@ -5671,17 +5714,19 @@ impl ShellPlan {
                 "tty is not available here: it needs native or host execution".into(),
             ));
         }
-        let timeout_s = args
+        let asked = args
             .get("timeout_s")
             .map(|value| {
                 value
                     .as_u64()
-                    .filter(|seconds| (1..=SHELL_TIMEOUT_MAX_SECS).contains(seconds))
+                    .filter(|seconds| *seconds >= 1)
                     .ok_or_else(|| {
                         ToolError::Args("timeout_s must be an integer from 1 to 600".into())
                     })
             })
             .transpose()?;
+        let timeout_s = asked.map(|seconds| seconds.min(SHELL_TIMEOUT_MAX_SECS));
+        let asked_timeout_s = asked.filter(|seconds| *seconds > SHELL_TIMEOUT_MAX_SECS);
         let network = args
             .get("network")
             .map_or(Some(false), Value::as_bool)
@@ -5752,12 +5797,19 @@ impl ShellPlan {
             command,
             workdir,
             timeout_s,
+            asked_timeout_s,
             access,
             background,
+            keep_running,
             tty,
             notify_every,
         })
     }
+}
+
+/// Seconds since `started`, to one decimal: enough to tell a slow step from a quick one.
+fn wall_seconds(started: std::time::Instant) -> f64 {
+    (started.elapsed().as_secs_f64() * 10.0).round() / 10.0
 }
 
 /// Foreground waits: a watched chat hands a command to the background after the first, an unwatched run stops it
@@ -5899,11 +5951,33 @@ struct TaskTableState {
     recent_bytes: usize,
 }
 
+/// The commands of a chat's kept tasks that still run, read from its task records; a process
+/// that ended, or whose id now names another process, is not counted.
+pub fn running_kept_tasks(records: &std::path::Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(records) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+        .filter_map(|entry| serde_json::from_slice::<Value>(&std::fs::read(entry.path()).ok()?).ok())
+        .filter(|record| record["keep_running"] == true)
+        .filter(|record| {
+            let started = record["started"].as_str().unwrap_or_default();
+            let pid = record["pid"].as_u64().map(|pid| pid as u32);
+            !started.is_empty() && pid.and_then(sandbox::exec::process_start).as_deref() == Some(started)
+        })
+        .filter_map(|record| record["command"].as_str().map(str::to_owned))
+        .collect()
+}
+
 struct TaskEntry {
     proc: sandbox::exec::BgProc,
     command: String,
     /// How far `task.output` has read stdout and stderr.
     read: (u64, u64),
+    /// Outlives this chat closing, until stopped.
+    keep: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6065,7 +6139,7 @@ impl TaskTable {
         let Some(dir) = self.records.get() else {
             return;
         };
-        let (command, pid) = {
+        let (command, pid, keep) = {
             let state = self
                 .inner
                 .lock()
@@ -6073,10 +6147,11 @@ impl TaskTable {
             let Some(task) = state.active.get(id) else {
                 return;
             };
-            (task.command.clone(), task.proc.pid())
+            (task.command.clone(), task.proc.pid(), task.keep)
         };
         let record = json!({
             "id": id,
+            "keep_running": keep,
             "command": command,
             "pid": pid,
             "started": pid.and_then(sandbox::exec::process_start),
@@ -6198,6 +6273,7 @@ impl TaskTable {
                         proc,
                         command,
                         read: (0, 0),
+                        keep: record["keep_running"] == true,
                     },
                 );
             tokio::spawn(report_task_end(
@@ -6347,9 +6423,38 @@ impl TaskTable {
                 proc,
                 command,
                 read: (0, 0),
+                keep: false,
             },
         );
         Ok(())
+    }
+
+    /// Mark a task to outlive this chat closing, until it is stopped.
+    fn keep(&self, id: &str) {
+        if let Some(task) = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .get_mut(id)
+        {
+            task.keep = true;
+        }
+    }
+
+    /// The chat is ending, by its viewer or a backend stop: an ordinary task stops with it, a kept one runs on.
+    fn end_chat(&self) {
+        let state = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for task in state.active.values() {
+            if task.keep {
+                task.proc.release();
+            } else if task.proc.is_running() {
+                task.proc.kill();
+            }
+        }
     }
 
     fn release_reservation(&self, id: &str) {
@@ -6657,15 +6762,14 @@ impl TaskTable {
         out
     }
 
-    /// Kill every still-running task — called at session end so nothing is left
-    /// running detached.
+    /// Kill every still-running task the chat did not let run on, so nothing is left running unseen.
     fn kill_all(&self) {
         let state = self
             .inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for t in state.active.values() {
-            if t.proc.is_running() {
+            if t.proc.is_running() && !t.proc.is_released() && !t.keep {
                 t.proc.kill();
             }
         }
@@ -6959,6 +7063,10 @@ impl Tool for ShellExec {
                     "type": "boolean",
                     "description": "Return at once with a task_id, for a server or watcher. You hear when it ends."
                 },
+                "keep_running": {
+                    "type": "boolean",
+                    "description": "With background: runs on after this chat closes, until task.control stops it."
+                },
                 "tty": {
                     "type": "boolean",
                     "description": "Give it a terminal; use task.control."
@@ -7001,6 +7109,9 @@ impl Tool for ShellExec {
                 "command access has not been approved; command was not run".into(),
             ));
         }
+        let wait_note = plan.asked_timeout_s.map(|asked| {
+            format!("timeout_s {asked} is past the maximum: wait limit capped at {SHELL_TIMEOUT_MAX_SECS} s")
+        });
         let command = plan.command;
         let timeout_s = plan.timeout_s.unwrap_or(match attended {
             true => SHELL_HANDOVER_SECS,
@@ -7021,7 +7132,8 @@ impl Tool for ShellExec {
         let invocation = self
             .sbx
             .shell_invocation(&command, env, true)
-            .with_working_dir(workdir.clone());
+            .with_working_dir(workdir.clone())
+            .keeping_detached();
         // Reserve capacity before process creation. The reservation is
         // synchronous and RAII-owned, so rejection, spawn failure, panic, or
         // cancellation cannot leak a slot or briefly exceed the process cap.
@@ -7038,6 +7150,7 @@ impl Tool for ShellExec {
             .as_deref()
             .filter(|_| background && matches!(self.sbx.backend_label(), "host" | "native"))
             .and_then(|id| self.tasks.output_files(id));
+        let started = std::time::Instant::now();
         let bg = match (tty, output) {
             (true, _) => invocation.spawn_with_terminal(),
             (false, Some(output)) => invocation.spawn_with_output(output),
@@ -7088,10 +7201,16 @@ impl Tool for ShellExec {
                     "The person sent this to the background; you will be told when it ends. Go on with other work; task.output reads it, task.control stops it."
                 );
             }
+            if plan.keep_running {
+                payload["kept"] = json!("It keeps running after this chat closes, until task.control stops it.");
+            }
             let backup = (!lanes::shell_only_reads(&command))
                 .then(|| checkpoints::backup(&self.sbx))
                 .flatten();
             if let (Some(done), Some(id)) = (done, registered.release()) {
+                if plan.keep_running {
+                    self.tasks.keep(&id);
+                }
                 self.tasks.remember_running(
                     &id,
                     &kernel::call_id().unwrap_or_default(),
@@ -7111,6 +7230,10 @@ impl Tool for ShellExec {
                     },
                 ));
             }
+            if let Some(note) = &wait_note {
+                payload["wait_note"] = json!(note);
+            }
+            payload["wall_time_s"] = json!(wall_seconds(started));
             return Ok(payload);
         }
         self.tasks.forget_running(registered.id());
@@ -7186,6 +7309,10 @@ impl Tool for ShellExec {
                 }
             }
             self.tasks.remember(task_id, completed);
+            if let Some(note) = &wait_note {
+                result["wait_note"] = json!(note);
+            }
+            result["wall_time_s"] = json!(wall_seconds(started));
             return Ok(result);
         }
 
@@ -7235,6 +7362,10 @@ impl Tool for ShellExec {
             payload[NET_DENIED] = Value::Bool(true);
             payload["sandbox_hint"] = json!(NETWORK_DISABLED_HINT);
         }
+        if let Some(note) = wait_note {
+            payload["wait_note"] = json!(note);
+        }
+        payload["wall_time_s"] = json!(wall_seconds(started));
         self.tasks.remember(task_id, completed);
         Err(ToolError::Structured(payload))
     }
@@ -7356,10 +7487,11 @@ impl Tool for TaskControl {
         ToolCategory::Shell
     }
     fn description(&self) -> &str {
-        "`op: \"kill\"` stops a running shell task by id, SIGKILLing its whole process \
-         group; use `task.output` to find one still running, and to read a finished one. \
-         `op: \"remove\"` forgets a completed task and its retained output from the \
-         bounded recent-result cache; a running task must be killed first."
+        "Controls a background shell task by id; use `task.output` to find one still running \
+         and to read its output. `op: \"kill\"` stops it, SIGKILLing its whole process group. \
+         `op: \"write\"` types `text` into its input as is, `op: \"submit\"` types `text` then \
+         Enter (to answer a prompt), and `op: \"close\"` ends its input. `op: \"remove\"` \
+         forgets a completed task and its retained output; a running task must be killed first."
     }
     fn blast_radius(&self) -> BlastRadius {
         // A local, expected action on a task this agent started — no approval nag.
@@ -8361,8 +8493,8 @@ impl Tool for Diagnostics {
          execute project-defined build scripts/plugins, so this action requires \
          approval.\n\
          \n\
-         This is the whole-project, authoritative check — use it to verify work before \
-         calling it done. For 'what did my edit just break in this file', prefer \
+         This is the whole-project check: use it when a change can affect the build beyond \
+         the files you touched. For 'what did my edit just break in this file', prefer \
          `lsp` with `op: diagnostics`: it is per-file, instant, needs no approval, and already \
          runs automatically after every edit."
     }
@@ -8540,8 +8672,9 @@ impl Tool for UpdatePlan {
          needs 3 or more steps, before doing anything else, call it with the full ordered \
          list of steps (first step `in_progress`, the rest `pending`). Then call it again \
          after each step to mark that step `completed` and set the next to `in_progress`. \
-         ALWAYS pass the COMPLETE list every time (it replaces the previous one). Exactly \
-         ONE step is `in_progress`. Skipping this on a multi-step task is a mistake — the \
+         ALWAYS pass the COMPLETE list every time (it replaces the previous one). At most \
+         one step is `in_progress`; when the work is finished, every step is `completed` and \
+         none is. A step that cannot be done is said so in `explanation`. Skipping this on a multi-step task is a mistake: the \
          user relies on it to see what you're doing. Optional `explanation`: a one-line \
          note about the update (shown above the list)."
     }
@@ -8575,30 +8708,34 @@ impl Tool for UpdatePlan {
             .and_then(Value::as_array)
             .ok_or_else(|| ToolError::Args(r#"expected array 'steps', not a JSON-encoded string. Example: {"steps":[{"title":"Inspect current files","status":"in_progress"}]}. No plan update applied"#.into()))?;
         let mut out = Vec::with_capacity(steps.len());
-        // Enforce the invariant the model is asked to keep: at most ONE step
-        // `in_progress`. If it slips and marks several, keep the first and demote the
-        // rest to `pending` — so the rendered plan is always unambiguous.
-        let mut seen_active = false;
+        // A state the plan cannot show is refused, never stored as another one.
+        let mut active = 0;
         for s in steps {
             let title = s
                 .get("title")
                 .and_then(Value::as_str)
                 .ok_or_else(|| ToolError::Args("each step needs a 'title'".into()))?;
-            // compatible enum is `completed`; accept the legacy `done` too and
-            // normalize, so a model that emits either works.
-            let mut status = match s.get("status").and_then(Value::as_str) {
+            let status = match s.get("status").and_then(Value::as_str) {
+                Some("pending") => "pending",
                 Some("in_progress") => "in_progress",
+                // `done` is an older name for the same state.
                 Some("completed" | "done") => "completed",
-                _ => "pending",
-            };
-            if status == "in_progress" {
-                if seen_active {
-                    status = "pending";
-                } else {
-                    seen_active = true;
+                other => {
+                    return Err(ToolError::Args(format!(
+                        "step '{title}' has status {}; a step's status is pending, in_progress or completed. \
+                         Mark a blocked or dropped step completed or pending and say why in `explanation`. \
+                         No plan update applied",
+                        other.map_or("missing".into(), |s| format!("'{s}'"))
+                    )));
                 }
-            }
+            };
+            active += usize::from(status == "in_progress");
             out.push(json!({ "title": title, "status": status }));
+        }
+        if active > 1 {
+            return Err(ToolError::Args(
+                "only one step can be in_progress at a time. No plan update applied".into(),
+            ));
         }
         let done = out.iter().filter(|s| s["status"] == "completed").count();
         let mut result = json!({ "steps": out, "total": out.len(), "done": done });
@@ -9085,23 +9222,20 @@ mod tests {
         let dir = test_support::scratch("medha-plan");
         let sbx = Arc::new(WorkspaceSandbox::new_jailed(&dir).unwrap());
         let reg = ToolRegistry::with_workspace(sbx, mem_artifacts());
-        let obs = reg
-            .execute(&ToolIntent {
-                id: "p".into(),
-                tool: "update_plan".into(),
-                args: json!({ "explanation": "starting the write", "steps": [
-                    { "title": "a", "status": "in_progress" },
-                    { "title": "b", "status": "in_progress" },
-                    { "title": "c", "status": "pending" }
-                ] }),
-            })
-            .await;
-        assert_eq!(obs.payload["steps"][0]["status"], "in_progress");
-        assert_eq!(
-            obs.payload["steps"][1]["status"], "pending",
-            "a second active step is demoted"
-        );
-        assert_eq!(obs.payload["explanation"], "starting the write");
+        let plan = |second: &str| ToolIntent {
+            id: "p".into(),
+            tool: "update_plan".into(),
+            args: json!({ "explanation": "starting the write", "steps": [
+                { "title": "a", "status": "in_progress" },
+                { "title": "b", "status": second },
+                { "title": "c", "status": "pending" }
+            ] }),
+        };
+        let refused = reg.execute(&plan("in_progress")).await;
+        assert_ne!(refused.status, kernel::ObsStatus::Ok, "a second active step is refused, not demoted");
+        let kept = reg.execute(&plan("pending")).await;
+        assert_eq!(kept.payload["steps"][1]["status"], "pending");
+        assert_eq!(kept.payload["explanation"], "starting the write");
     }
 
     #[test]
@@ -10748,16 +10882,16 @@ mod tests {
             !marker.exists(),
             "rejected background command still spawned"
         );
-        let oversized = run(
+        let zero = run(
             &reg,
             "shell.exec",
             json!({
                 "command": format!("touch {}", marker.display()),
-                "timeout_s": SHELL_TIMEOUT_MAX_SECS + 1
+                "timeout_s": 0
             }),
         )
         .await;
-        assert_eq!(oversized.status, kernel::ObsStatus::Error);
+        assert_eq!(zero.status, kernel::ObsStatus::Error);
         assert!(!marker.exists(), "invalid timeout still spawned a command");
         let shell_spec = reg
             .specs()
@@ -10947,7 +11081,7 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn shell_success_reaps_a_self_backgrounded_child_before_returning() {
+    async fn shell_success_lets_a_redirected_background_child_live_on_untracked() {
         let dir = std::env::temp_dir().join(format!("medha-sh-daemon-{}", ulid_like()));
         let marker = dir.join("survived");
         let reg = reg_in(&dir);
@@ -10965,10 +11099,10 @@ mod tests {
         .await;
         assert_eq!(obs.status, kernel::ObsStatus::Ok, "{:?}", obs.payload);
         assert!(reg.background_tasks().is_empty());
-        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
         assert!(
-            !marker.exists(),
-            "a self-backgrounded child mutated after shell.exec returned"
+            marker.exists(),
+            "a redirected background child was stopped with its command"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -27,6 +27,8 @@ pub enum First {
     PlainSchemas,
     /// Send it once more without earlier reasoning the server could not open.
     StaleReasoning,
+    /// Send it once more without the earlier thinking the server's messages cannot carry.
+    ThinkingField,
     /// Nothing: the same request would get the same answer.
     Nothing,
 }
@@ -94,6 +96,10 @@ impl ProviderError {
         let (first, stand_in) = match (kind, self) {
             _ if crate::rejections::stale_reasoning(&refusal) => {
                 (First::StaleReasoning, Some(refused))
+            }
+            // Before the reasoning setting: a refused `messages.N.reasoning` names that word too.
+            _ if crate::rejections::thinking_field(&refusal) => {
+                (First::ThinkingField, Some(refused))
             }
             _ if crate::rejections::reasoning_setting(&refusal) => {
                 (First::DefaultReasoning, Some(refused))

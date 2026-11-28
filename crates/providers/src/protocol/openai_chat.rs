@@ -44,10 +44,12 @@ pub(crate) struct ChatMessage {
     /// An assistant turn's own thinking, as it was stored. Never sent as it is.
     #[serde(skip)]
     pub thinking: String,
-    /// The thinking sent back, set only for a server that requires it; any
-    /// other server refuses a request that carries this field at all.
+    /// The thinking sent back, unless this server takes none (`reasoning_echo::Echo`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_content: Option<String>,
+    /// The same thinking under the name some local servers read instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -85,7 +87,7 @@ pub(crate) fn prepare_body(
     streaming: bool,
     reasoning_effort: Option<&'static str>,
     max_tokens: Option<u64>,
-    echo_thinking: bool,
+    echo_thinking: crate::reasoning_echo::Echo,
 ) -> Result<serde_json::Value, ProviderError> {
     let canonical_names: Vec<String> = context.tools.iter().map(|tool| tool.name.clone()).collect();
     let wire_to_canonical = wire_name_map(&canonical_names);
@@ -126,12 +128,12 @@ pub(crate) fn prepare_body(
     .map_err(|error| ProviderError::Decode(format!("request encoding: {error}")))
 }
 
-/// Fails rather than drop Chat-tagged state or part order. With `echo`, each assistant
-/// turn carries its thinking, a space when none: such servers refuse an empty field.
+/// Fails rather than drop Chat-tagged state or part order. `echo` decides how each assistant
+/// turn carries its thinking; a padded one gets a space when it has none, as an empty field is refused.
 pub(crate) fn lower_chat_messages(
     messages: &[ModelMessage],
     canonical_to_wire: &HashMap<&str, &str>,
-    echo: bool,
+    echo: crate::reasoning_echo::Echo,
 ) -> Result<Vec<ChatMessage>, ProviderError> {
     let mut system = String::new();
     let mut rest = Vec::with_capacity(messages.len());
@@ -149,12 +151,14 @@ pub(crate) fn lower_chat_messages(
             Role::User => push_user(&mut rest, lower_user(&message.parts)?),
             Role::Assistant => {
                 let mut next = lower_assistant(&message.parts, canonical_to_wire)?;
-                if echo {
-                    let thought = std::mem::take(&mut next.thinking);
-                    next.reasoning_content = Some(match thought.is_empty() {
-                        true => " ".into(),
-                        false => thought,
-                    });
+                let thought = std::mem::take(&mut next.thinking);
+                if thought.is_empty() {
+                    if echo.pad {
+                        next.reasoning_content = Some(" ".into());
+                    }
+                } else {
+                    next.reasoning = echo.reasoning.then(|| thought.clone());
+                    next.reasoning_content = echo.content.then_some(thought);
                 }
                 // A turn with no words and no action is not sent, thinking or
                 // not: servers refuse an empty turn, and one that ends a request.
@@ -179,6 +183,7 @@ pub(crate) fn lower_chat_messages(
             tool_call_id: None,
             thinking: String::new(),
             reasoning_content: None,
+            reasoning: None,
         });
     }
     out.extend(rest);
@@ -204,6 +209,9 @@ fn push_assistant(messages: &mut Vec<ChatMessage>, next: ChatMessage) {
     if blank(&before.reasoning_content) && !blank(&next.reasoning_content) {
         before.reasoning_content = next.reasoning_content;
     }
+    if blank(&before.reasoning) && !blank(&next.reasoning) {
+        before.reasoning = next.reasoning;
+    }
 }
 
 /// Add a user message, joined to the one before it when both are plain text.
@@ -226,6 +234,7 @@ fn push_user(messages: &mut Vec<ChatMessage>, content: serde_json::Value) {
         tool_call_id: None,
         thinking: String::new(),
         reasoning_content: None,
+        reasoning: None,
     });
 }
 
@@ -388,6 +397,7 @@ fn lower_assistant(
         tool_call_id: None,
         thinking,
         reasoning_content: None,
+        reasoning: None,
     })
 }
 
@@ -403,6 +413,7 @@ fn lower_tool_results(parts: &[ContentPart]) -> Result<Vec<ChatMessage>, Provide
             tool_call_id: None,
             thinking: String::new(),
             reasoning_content: None,
+            reasoning: None,
         }]);
     }
 
@@ -418,6 +429,7 @@ fn lower_tool_results(parts: &[ContentPart]) -> Result<Vec<ChatMessage>, Provide
                     tool_call_id: Some(part.tool_call_id.clone()),
                     thinking: String::new(),
                     reasoning_content: None,
+                    reasoning: None,
                 });
             }
             ContentPart::Reasoning(part) => check_replay_state(&part.provider_state)?,
@@ -1163,7 +1175,7 @@ impl Wire for Chat {
             settings.streaming,
             effort,
             profile.max_output_tokens,
-            crate::reasoning_echo::expected(profile),
+            crate::reasoning_echo::mode(profile, settings.thinking_refused),
         )?;
         if profile.chat_token_limit_field() == "max_completion_tokens"
             && let Some(cap) = body.as_object_mut().and_then(|o| o.remove("max_tokens"))
@@ -1258,8 +1270,8 @@ impl Wire for Chat {
         ReasoningEffort::ALL
     }
 
-    fn replays_reasoning(&self, profile: &ProviderProfile) -> bool {
-        crate::reasoning_echo::expected(profile)
+    fn replays_reasoning(&self, profile: &ProviderProfile, refused: kernel::ThinkingFields) -> bool {
+        crate::reasoning_echo::mode(profile, refused).sends()
     }
 }
 

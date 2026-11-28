@@ -53,6 +53,7 @@ impl UsageAnchor {
         provider: &P,
         candidate: &crate::CompiledContext,
         scope: &crate::RequestScope,
+        note: Option<&str>,
     ) -> Option<crate::CompiledContext> {
         if self.prompt_tokens == 0
             || self.message_count == 0
@@ -68,7 +69,7 @@ impl UsageAnchor {
             (None, None) => {}
             _ => return None,
         }
-        let model_prefix = crate::provenance::for_model(&prefix);
+        let model_prefix = crate::provenance::with_note(crate::provenance::for_model(&prefix), note);
         let prepared = provider.prepare_request_in(&model_prefix, scope).ok()?;
         (prepared.request_fingerprint == self.fingerprint).then_some(prefix)
     }

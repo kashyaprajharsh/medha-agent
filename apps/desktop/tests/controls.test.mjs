@@ -963,6 +963,33 @@ test("action approvals keep their action label", async () => {
   assert.deepEqual([...document.querySelectorAll(".ask-actions button")].map(button => button.textContent), ["Allow", "Always allow", "Deny"]);
 });
 
+test("the limits show steps per agent and save it for new agents", async () => {
+  const { Limits } = await import(await moduleUrl("Limits"));
+  const calls = [];
+  globalThis.__medhaControlsTest.api = {
+    settings: async (method, params) => {
+      calls.push([method, params]);
+      return method === "settings.budget" ? { limits: { agent_max_turns: null } } : { saved: true };
+    },
+  };
+  await act(() => root.render(h(Limits)));
+  await act(async () => {});
+  const row = [...document.querySelectorAll(".limits label")].find((label) => label.querySelector("b")?.textContent === "Steps per agent");
+  assert.ok(row, "the steps per agent row is shown");
+  assert.match(row.querySelector("small").textContent, /100/, "it names the default");
+  const input = row.querySelector("input");
+  assert.equal(input.placeholder, "Automatic");
+  const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+  await act(async () => {
+    setValue.call(input, "40");
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  });
+  assert.deepEqual(calls.find(([method]) => method === "settings.budget.save"), ["settings.budget.save", { key: "agent_max_turns", value: 40 }]);
+});
+
 test("a command card asks one short question and shows its command once, in the box", async () => {
   const { LiveTail } = await import(await moduleUrl("LiveTail"));
   const { reduceLive, startingLive } = await import(await moduleUrl("live"));

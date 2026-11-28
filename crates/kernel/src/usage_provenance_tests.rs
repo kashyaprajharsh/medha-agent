@@ -57,9 +57,9 @@ fn restored_usage_matches_the_same_source_boundaries_and_rejects_changed_content
         .as_mut()
         .unwrap()
         .push(Message::user("Continue").ordered());
-    let restored = anchor.matching_context(&provider, &raw, &scope).unwrap();
+    let restored = anchor.matching_context(&provider, &raw, &scope, None).unwrap();
     assert_eq!(restored.messages[1].content, "Fetched content");
     raw.messages[1].content = "Changed fetched content".into();
     raw.ordered.as_mut().unwrap()[1] = raw.messages[1].ordered();
-    assert!(anchor.matching_context(&provider, &raw, &scope).is_none());
+    assert!(anchor.matching_context(&provider, &raw, &scope, None).is_none());
 }

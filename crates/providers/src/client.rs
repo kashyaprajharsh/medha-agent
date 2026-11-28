@@ -38,6 +38,10 @@ pub struct ProviderClient {
     trusting: Mutex<std::collections::HashMap<String, reqwest::Client>>,
     /// Sealed reasoning from before this moment is not sent back; reset on a switch.
     replay_after: Mutex<Option<u64>>,
+    /// Thinking fields a server refused in this process, by model identity.
+    thinking_refused: Mutex<std::collections::HashMap<String, kernel::ThinkingFields>>,
+    /// A refusal saved for later sessions once the request sent without it succeeds.
+    thinking_unsaved: Mutex<Option<(String, kernel::ThinkingFields)>>,
 }
 
 #[derive(Clone)]
@@ -92,7 +96,16 @@ impl ProviderClient {
             keys: Mutex::new(None),
             trusting: Mutex::default(),
             replay_after: Mutex::new(None),
+            thinking_refused: Mutex::default(),
+            thinking_unsaved: Mutex::new(None),
         }
+    }
+
+    /// The thinking fields this model's server is known to refuse: saved, or seen in this process.
+    fn thinking_refused_by(&self, identity: &str) -> kernel::ThinkingFields {
+        let saved = self.learned.thinking_refused(identity);
+        let here = self.thinking_refused.lock().unwrap().get(identity).copied().unwrap_or_default();
+        kernel::ThinkingFields { content: saved.content || here.content, reasoning: saved.reasoning || here.reasoning }
     }
 
     /// The connection to use for a server: the shared one, or one that also
@@ -258,6 +271,10 @@ impl Provider for ProviderClient {
         self.connection.lock().unwrap().profile.max_output_tokens
     }
 
+    fn default_output_cap(&self) -> Option<u64> {
+        self.connection.lock().unwrap().profile.default_reply_cap()
+    }
+
     fn update_context_limit(&self, tokens: u64) {
         if let Ok(tokens) = u32::try_from(tokens) {
             self.connection.lock().unwrap().profile.max_ctx = Some(tokens);
@@ -357,7 +374,43 @@ impl Provider for ProviderClient {
 
     fn replays_reasoning(&self) -> bool {
         let profile = self.connection.lock().unwrap().profile.clone();
-        protocol::wire(profile.protocol).is_ok_and(|wire| wire.replays_reasoning(&profile))
+        let refused = self.thinking_refused_by(&Self::identity(&profile));
+        protocol::wire(profile.protocol).is_ok_and(|wire| wire.replays_reasoning(&profile, refused))
+    }
+
+    fn without_thinking_field(
+        &self,
+        request: &PreparedModelRequest,
+        refused: kernel::ThinkingFields,
+    ) -> Result<Option<PreparedModelRequest>, ProviderError> {
+        if request.protocol != Protocol::OpenAiChat {
+            return Ok(None);
+        }
+        // Only the fields the server named go; the other one may be the one it reads.
+        let mut body = request.body.clone();
+        let mut removed = false;
+        for message in body["messages"].as_array_mut().into_iter().flatten() {
+            if let Some(fields) = message.as_object_mut().filter(|m| m.get("role").is_some_and(|r| r == "assistant")) {
+                removed |= refused.content && fields.remove("reasoning_content").is_some();
+                removed |= refused.reasoning && fields.remove("reasoning").is_some();
+            }
+        }
+        if !removed {
+            return Ok(None);
+        }
+        let identity = Self::identity(&self.connection.lock().unwrap().profile);
+        let mut here = self.thinking_refused.lock().unwrap();
+        let known = here.entry(identity.clone()).or_default();
+        known.content |= refused.content;
+        known.reasoning |= refused.reasoning;
+        *self.thinking_unsaved.lock().unwrap() = Some((identity, *known));
+        Ok(Some(request.with_body(body)))
+    }
+
+    fn keep_thinking_refusal(&self) {
+        if let Some((identity, refused)) = self.thinking_unsaved.lock().unwrap().take() {
+            self.learned.set_thinking_refused(&identity, refused);
+        }
     }
 
     fn list_price(&self) -> Option<kernel::Pricing> {
@@ -434,6 +487,7 @@ impl Provider for ProviderClient {
             scope,
             stable_system: stable_system.as_deref(),
             replay_after: *self.replay_after.lock().unwrap(),
+            thinking_refused: self.thinking_refused_by(&Self::identity(&connection.profile)),
         };
         let (body, headers) = wire.prepare(ctx, &settings)?;
         let mut prepared =

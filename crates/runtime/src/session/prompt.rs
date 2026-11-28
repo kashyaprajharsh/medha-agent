@@ -19,6 +19,15 @@ pub(super) struct Input<'a> {
     pub verify_required: bool,
 }
 
+/// What only this chat has, sent before its first message so every chat's system prompt is the same.
+pub(super) fn scratch_note(scratch: &Option<sandbox::Scratch>) -> Option<String> {
+    let scratch = scratch.as_ref()?;
+    Some(format!(
+        "<environment>\nScratch folder: {}\n</environment>\n\n",
+        file_ops::shown(scratch.path()).display()
+    ))
+}
+
 pub(super) async fn build(setup: &Setup<'_>, input: Input<'_>) -> Result<String> {
     let Setup {
         lock, cwd, notices, ..
@@ -57,14 +66,14 @@ pub(super) async fn build(setup: &Setup<'_>, input: Input<'_>) -> Result<String>
     kernel.provider.stable_system_start(&system);
     // Give time-sensitive requests an explicit clock and workspace.
     let today = chrono::Local::now().format("%A, %-d %B %Y").to_string();
-    let scratch_line = scratch.as_ref().map_or_else(String::new, |scratch| {
+    // The path is named before the first message (`scratch_note`); only what is the same for every chat is here.
+    let scratch_line = scratch.as_ref().map_or_else(String::new, |_| {
         format!(
-            "\n- Scratch folder: {} (this chat's own; removed after {} days unused, and the system \
-             may clear it sooner, on restart or by its own temp cleanup, so keep anything that \
-             must last in the workspace). Put throwaway files, test repositories and experiments \
-             here, never in the workspace or /tmp; file tools and shell commands can use it \
-             without asking.",
-            file_ops::shown(scratch.path()).display(),
+            "\n- Scratch folder: named before the conversation's first message (this chat's own; \
+             removed after {} days unused, and the system may clear it sooner, on restart or by its \
+             own temp cleanup, so keep anything that must last in the workspace). Put throwaway \
+             files, test repositories and experiments there, never in the workspace or /tmp; file \
+             tools and shell commands can use it without asking.",
             sandbox::scratch::IDLE_DAYS
         )
     });

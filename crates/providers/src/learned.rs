@@ -18,6 +18,9 @@ struct Stored {
     /// Model identity → whether it takes images, and when that was seen.
     #[serde(default)]
     images: HashMap<String, (bool, u64)>,
+    /// Model identity → which thinking fields its server refused (`reasoning_content`, `reasoning`), and when.
+    #[serde(default)]
+    thinking_fields_refused: HashMap<String, (bool, bool, u64)>,
 }
 
 #[derive(Default)]
@@ -46,12 +49,40 @@ impl Learned {
         })
     }
 
+    pub(crate) fn thinking_refused(&self, identity: &str) -> kernel::ThinkingFields {
+        let Ok(seen) = self.seen.lock() else {
+            return kernel::ThinkingFields::default();
+        };
+        match seen.thinking_fields_refused.get(identity) {
+            Some(&(content, reasoning, at)) if now().saturating_sub(at) < TRUSTED_FOR.as_secs() => {
+                kernel::ThinkingFields { content, reasoning }
+            }
+            _ => kernel::ThinkingFields::default(),
+        }
+    }
+
+    /// Add `refused` to what this model's server is known to refuse.
+    pub(crate) fn set_thinking_refused(&self, identity: &str, refused: kernel::ThinkingFields) {
+        let known = self.thinking_refused(identity);
+        self.update(|seen| {
+            let entry = (known.content || refused.content, known.reasoning || refused.reasoning, now());
+            seen.thinking_fields_refused.insert(identity.to_owned(), entry);
+        });
+    }
+
     pub(crate) fn set_images(&self, identity: &str, support: ImageSupport) {
         let takes = match support {
             ImageSupport::Supported => true,
             ImageSupport::Unsupported => false,
             ImageSupport::Unknown => return,
         };
+        self.update(|seen| {
+            seen.images.insert(identity.to_owned(), (takes, now()));
+        });
+    }
+
+    /// Apply `change` over what other sessions saved meanwhile, then save it.
+    fn update(&self, change: impl FnOnce(&mut Stored)) {
         let Ok(mut seen) = self.seen.lock() else {
             return;
         };
@@ -59,9 +90,10 @@ impl Learned {
             // Another session may have learned about other models meanwhile.
             let mut merged = read(path);
             merged.images.extend(std::mem::take(&mut seen.images));
+            merged.thinking_fields_refused.extend(std::mem::take(&mut seen.thinking_fields_refused));
             *seen = merged;
         }
-        seen.images.insert(identity.to_owned(), (takes, now()));
+        change(&mut seen);
         if let Some(path) = &self.path
             && let Ok(json) = serde_json::to_vec_pretty(&*seen)
         {

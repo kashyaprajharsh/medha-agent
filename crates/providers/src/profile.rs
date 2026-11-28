@@ -204,6 +204,12 @@ impl ProviderProfile {
         }
     }
 
+    /// The reply cap a chat call is sent when the person set none, so a reply looping in its
+    /// thinking ends long before a task's time does. The kernel lowers it to the room left.
+    pub fn default_reply_cap(&self) -> Option<u64> {
+        (self.protocol == Protocol::OpenAiChat).then_some(32_000)
+    }
+
     pub(crate) fn chat_token_limit_field(&self) -> &'static str {
         match self.chat_token_limit {
             ChatTokenLimit::MaxTokens => "max_tokens",

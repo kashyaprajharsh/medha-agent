@@ -1245,6 +1245,8 @@ pub struct CaptureLimits {
     terminal: bool,
     /// Send its output to files, which outlive the backend as pipes do not.
     output: Option<std::sync::Arc<OutputFiles>>,
+    /// Let a process the command left running live on once it no longer holds the command's output.
+    keep_detached: bool,
 }
 
 impl CaptureLimits {
@@ -1255,6 +1257,14 @@ impl CaptureLimits {
             aggregate: EXEC_AGGREGATE_CAP,
             terminal: false,
             output: None,
+            keep_detached: false,
+        }
+    }
+
+    pub fn keeping_detached(self) -> Self {
+        Self {
+            keep_detached: true,
+            ..self
         }
     }
 
@@ -1279,6 +1289,7 @@ impl CaptureLimits {
             aggregate: bytes,
             terminal: false,
             output: None,
+            keep_detached: false,
         }
     }
 }
@@ -1427,12 +1438,14 @@ fn unix_process_start(pid: u32) -> Option<String> {
             .flatten();
     }
     let out = std::process::Command::new("ps")
-        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .args(["-o", "stat=,lstart=", "-p", &pid.to_string()])
         .stderr(std::process::Stdio::null())
         .output()
         .ok()?;
-    let started = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (out.status.success() && !started.is_empty()).then_some(started)
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let (state, started) = line.split_once(char::is_whitespace)?;
+    let started = started.trim().to_owned();
+    (out.status.success() && !state.starts_with('Z') && !started.is_empty()).then_some(started)
 }
 
 impl BgProc {
@@ -1481,6 +1494,7 @@ impl BgProc {
             net_flag: None,
             owned_cancel: None,
             terminal: None,
+            released: AtomicBool::new(false),
         }
     }
 
@@ -1554,6 +1568,8 @@ pub struct BgProc {
     owned_cancel: Option<tokio_util::sync::CancellationToken>,
     /// Medha's side of the command's terminal, when it was given one.
     terminal: Option<TerminalInput>,
+    /// Left running on purpose, so letting go of this handle does not stop it.
+    released: AtomicBool,
 }
 
 /// Medha's side of a command's terminal, shared by what is typed and what answers the terminal's questions.
@@ -1720,6 +1736,15 @@ impl BgProc {
     pub async fn wait(&self) {
         wait_done_unbounded(self.done_rx.clone()).await;
     }
+    /// Leave the command running when this handle goes, for a later backend to find again.
+    pub fn release(&self) {
+        self.released.store(true, Ordering::Release);
+    }
+
+    pub fn is_released(&self) -> bool {
+        self.released.load(Ordering::Acquire)
+    }
+
     /// SIGKILL the whole process group.
     pub fn kill(&self) {
         if let Some(cancel) = &self.owned_cancel {
@@ -1732,7 +1757,7 @@ impl BgProc {
 
 impl Drop for BgProc {
     fn drop(&mut self) {
-        if self.is_running() {
+        if !self.released.load(Ordering::Acquire) && self.is_running() {
             self.kill();
         }
     }
@@ -1986,6 +2011,90 @@ fn quiesce_process_tree(pid: u32) {
     kill_process_tree(pid);
 }
 
+/// The longest the command's output is read after it ends, so a steady writer cannot hold the result.
+const LEFTOVER_DRAIN: std::time::Duration = std::time::Duration::from_secs(2);
+/// Output quiet this long after the command ends is taken as finished.
+const LEFTOVER_QUIET: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// One output pump still reading; dropping it counts the pipe as closed.
+struct PipeOpen(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for PipeOpen {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// A process the command left running lives on and is named. Its output is read until it goes quiet,
+/// then let go, so a later write into it fails in that process rather than being lost unseen.
+fn settle_leftovers(
+    pid: u32,
+    open_pipes: &std::sync::atomic::AtomicUsize,
+    stop_pumps: &AtomicBool,
+    capture: &SharedCapture,
+) {
+    let written = || capture.lock().map(|capture| capture.written).unwrap_or(0);
+    let deadline = std::time::Instant::now() + LEFTOVER_DRAIN;
+    let (mut seen, mut quiet_since) = (written(), std::time::Instant::now());
+    while open_pipes.load(Ordering::Acquire) > 0 {
+        let now = std::time::Instant::now();
+        if now >= deadline || now.duration_since(quiet_since) >= LEFTOVER_QUIET {
+            stop_pumps.store(true, Ordering::Release);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let latest = written();
+        if latest != seen {
+            (seen, quiet_since) = (latest, std::time::Instant::now());
+        }
+    }
+    #[cfg(unix)]
+    {
+        let running: Vec<String> = process_tree_members(pid)
+            .into_iter()
+            .filter_map(|(member, _)| process_command(member as u32).map(|cmd| format!("{member} {cmd}")))
+            .take(5)
+            .collect();
+        if !running.is_empty()
+            && let Ok(mut capture) = capture.lock()
+        {
+            capture.push(
+                CapturedStream::Stderr,
+                format!("\nMedha: still running after the command: {}\n", running.join("; ")).as_bytes(),
+            );
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
+/// A live process's command line, cut to a readable length; `None` once it has ended.
+#[cfg(unix)]
+fn process_command(pid: u32) -> Option<String> {
+    let line = if cfg!(target_os = "linux") {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        if stat.rsplit_once(')')?.1.split_whitespace().next()? == "Z" {
+            return None;
+        }
+        std::fs::read(format!("/proc/{pid}/cmdline"))
+            .ok()
+            .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " ").trim().to_owned())?
+    } else {
+        let out = std::process::Command::new("ps")
+            .args(["-o", "stat=,command=", "-p", &pid.to_string()])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        let (state, command) = text.split_once(char::is_whitespace)?;
+        if !out.status.success() || state.starts_with('Z') {
+            return None;
+        }
+        command.trim().to_owned()
+    };
+    (!line.is_empty()).then(|| line.chars().take(80).collect())
+}
+
 /// Spawn an owned command task with bounded output and an independent lifecycle
 /// supervisor. Completion means: leader exit observed, process group quiesced
 /// while its id was still pinned, leader reaped, and both pipe pumps joined.
@@ -2005,6 +2114,7 @@ fn spawn_background_with_limits(
             aggregate: aggregate_cap,
             terminal: false,
             output: None,
+            keep_detached: false,
         },
         watch_network,
         input,
@@ -2036,6 +2146,7 @@ fn spawn_background_captured(
         return spawn_windows_terminal(cmd, limits, resources);
     }
     configure_for_spawn(&mut cmd, false, input.is_some());
+    let keep_detached = limits.keep_detached;
     #[cfg(unix)]
     let terminal = limits
         .terminal
@@ -2135,11 +2246,19 @@ fn spawn_background_captured(
             }
         }
     }
+    // Pumps still reading: a process holding the command's output keeps one open.
+    let open_pipes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = |open: &Arc<std::sync::atomic::AtomicUsize>| {
+        open.fetch_add(1, Ordering::AcqRel);
+        PipeOpen(open.clone())
+    };
     let out_handle = out_pipe.map(|out| {
         let capture = capture.clone();
         let stop = stop_pumps.clone();
+        let open = counted(&open_pipes);
         tokio::task::spawn_blocking(move || {
             pump(out, capture, CapturedStream::Stdout, stop, None);
+            drop(open);
         })
     });
     // A terminal has one stream: everything the command prints, read from Medha's side of it.
@@ -2155,16 +2274,20 @@ fn spawn_background_captured(
         terminal_reader.map(|reader| {
             let capture = capture.clone();
             let stop = stop_pumps.clone();
+            let open = counted(&open_pipes);
             tokio::task::spawn_blocking(move || {
                 pump(reader, capture, CapturedStream::Stdout, stop, answers);
+                drop(open);
             })
         })
     });
     let err_handle = err_pipe.map(|err| {
         let capture = capture.clone();
         let stop = stop_pumps.clone();
+        let open = counted(&open_pipes);
         tokio::task::spawn_blocking(move || {
             pump(err, capture, CapturedStream::Stderr, stop, None);
+            drop(open);
         })
     });
     let command_gone = Arc::new(AtomicBool::new(false));
@@ -2184,6 +2307,9 @@ fn spawn_background_captured(
     let child_slot = Arc::new(Mutex::new(Some(child)));
     let supervisor_child = child_slot.clone();
     let resource_capture = capture.clone();
+    let leftover_capture = capture.clone();
+    let supervisor_pipes = open_pipes.clone();
+    let supervisor_stop = stop_pumps.clone();
     // Restoration and secret redaction need the standard thread stack.
     let supervisor = std::thread::Builder::new()
         .name(format!("medha-proc-{pid}"))
@@ -2213,7 +2339,11 @@ fn spawn_background_captured(
 
             // Do not infer process completion from pipe EOF. Redirected helpers
             // can close both pipes before the group leader has finished.
-            quiesce_process_tree(pid);
+            if keep_detached {
+                settle_leftovers(pid, &supervisor_pipes, &supervisor_stop, &leftover_capture);
+            } else {
+                quiesce_process_tree(pid);
+            }
             let status = match pre_reaped_status {
                 Some(status) => Some(status),
                 None => child.wait().ok(),
@@ -2288,6 +2418,7 @@ fn spawn_background_captured(
         net_flag,
         owned_cancel: None,
         terminal,
+        released: AtomicBool::new(false),
     })
 }
 
@@ -2408,6 +2539,7 @@ fn spawn_windows_terminal(
         net_flag: None,
         owned_cancel: None,
         terminal: Some(terminal),
+        released: AtomicBool::new(false),
     })
 }
 

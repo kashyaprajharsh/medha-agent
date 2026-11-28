@@ -2222,6 +2222,8 @@ where
         }
     }
 
+    // First, before anything that can wait: a stopping backend exits after a short grace.
+    kernel.executor.end_tasks();
     settle_turn(&mut interrupt, &pending, &mut turns, TURN_SHUTDOWN_GRACE).await;
     control.finish();
     deny_pending(&pending);

@@ -6,6 +6,10 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 fn captured_request(preset: &str) -> serde_json::Value {
+    captured_request_with(preset, &[])
+}
+
+fn captured_request_with(preset: &str, settings: &[(&str, &str)]) -> serde_json::Value {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().join("workspace");
     let home = root.path().join("home");
@@ -110,6 +114,7 @@ fn captured_request(preset: &str) -> serde_json::Value {
         .env("MEDHA_MAX_CTX", "128000")
         .env("MEDHA_MAX_TURNS", "1")
         .env("MEDHA_TOOLS", preset)
+        .envs(settings.iter().copied())
         .output()
         .unwrap();
     assert!(
@@ -124,7 +129,7 @@ fn captured_request(preset: &str) -> serde_json::Value {
 fn full_and_minimal_wire_requests_obey_their_capabilities_and_budgets() {
     let full = captured_request("full");
     let minimal = captured_request("minimal");
-    for (request, count, max_bytes) in [(&full, 25, 45_000), (&minimal, 6, 14_600)] {
+    for (request, count, max_bytes) in [(&full, 25, 45_000), (&minimal, 6, 14_720)] {
         assert_eq!(request["tools"].as_array().unwrap().len(), count);
         let bytes = serde_json::to_vec(request).unwrap().len();
         assert!(
@@ -174,4 +179,12 @@ fn full_and_minimal_wire_requests_obey_their_capabilities_and_budgets() {
         ["edit", "glob", "grep", "read", "shell_exec", "write"]
     );
     assert!(minimal_system.contains("trust boundary"));
+}
+
+#[test]
+fn a_token_budget_lowers_the_default_reply_cap_it_cannot_pay_for() {
+    // Room for a run, but not for the prompt plus the whole 32,000-token default.
+    let request = captured_request_with("minimal", &[("MEDHA_MAX_TOKENS", "36000")]);
+    let cap = request["max_tokens"].as_u64().unwrap_or_else(|| panic!("no reply cap was sent"));
+    assert!(cap < 32_000, "the reply cap {cap} is more than the token budget can pay for");
 }

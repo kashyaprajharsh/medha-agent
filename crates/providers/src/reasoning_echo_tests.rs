@@ -1,19 +1,27 @@
-use super::{decided, listed_in};
+use super::{Echo, decided, listed_in};
 
-/// Thinking is sent back only where the catalogue names the chat field for it.
-/// A model listed under another field, or not listed, is never sent it, since a
-/// strict server refuses the whole request. The person's own setting overrides both ways.
+/// Thinking goes back by default, in both fields to a local server; strict hosts get none; models
+/// that demand it are padded; a refused field is left out for any model; the person's setting wins.
 #[test]
-fn the_catalogue_decides_and_the_persons_setting_overrides_it() {
+fn thinking_goes_back_by_default_and_the_persons_setting_overrides_it() {
     let listed = |field: Option<&'static str>| move || field.map(str::to_owned);
-    assert!(decided(None, listed(Some("reasoning_content"))));
-    assert!(!decided(None, listed(Some("reasoning_details"))));
-    assert!(!decided(None, listed(None)));
-    assert!(
-        decided(Some(true), listed(None)),
-        "a server the catalogue does not know"
-    );
-    assert!(!decided(Some(false), listed(Some("reasoning_content"))));
+    let none = kernel::ThinkingFields::default();
+    let content = kernel::ThinkingFields { content: true, reasoning: false };
+    let reasoning = kernel::ThinkingFields { content: false, reasoning: true };
+    let echo = |set, host, model, refused, field| decided(set, host, model, refused, listed(field));
+    let plain = Echo { content: true, reasoning: false, pad: false };
+    assert_eq!(echo(None, "api.sarvam.ai", "some-new-model", none, None), plain);
+    assert_eq!(echo(None, "api.sarvam.ai", "some-new-model", content, None), Echo::OFF);
+    assert_eq!(echo(None, "127.0.0.1", "qwen", none, None), Echo { content: true, reasoning: true, pad: false });
+    assert_eq!(echo(None, "127.0.0.1", "qwen", reasoning, None), plain);
+    assert_eq!(echo(None, "127.0.0.1", "qwen", content, None), Echo { content: false, reasoning: true, pad: false });
+    assert_eq!(echo(None, "api.groq.com", "qwen", none, Some("reasoning_content")), Echo::OFF);
+    assert_eq!(echo(None, "api.sarvam.ai", "deepseekv4.1-flash-1017", none, None), Echo::PADDED);
+    assert_eq!(echo(None, "gateway.test", "deepseek-custom", content, None), Echo::OFF);
+    assert_eq!(echo(None, "api.moonshot.ai", "k2", none, None), Echo::PADDED);
+    assert_eq!(echo(None, "gateway.test", "x", none, Some("reasoning_content")), Echo::PADDED);
+    assert_eq!(echo(Some(true), "api.groq.com", "x", content, None), Echo::PADDED);
+    assert_eq!(echo(Some(false), "api.deepseek.com", "deepseek-chat", none, None), Echo::OFF);
 }
 
 /// A model is judged by the server it is reached at, not by its name alone:

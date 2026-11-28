@@ -89,6 +89,13 @@ fn respond(stream: &mut TcpStream, kind: &str, body: &str) {
     );
 }
 
+/// The person's words, without the chat's details Medha puts before its first message.
+fn persons_words(text: &str) -> &str {
+    text.strip_prefix("<environment>\n")
+        .and_then(|rest| rest.split_once("\n</environment>\n\n"))
+        .map_or(text, |(_, words)| words)
+}
+
 fn last_user(body: &Value) -> String {
     body["messages"]
         .as_array()
@@ -97,7 +104,7 @@ fn last_user(body: &Value) -> String {
         .rev()
         .find(|message| message["role"] == "user")
         .map(|message| match &message["content"] {
-            Value::String(text) => text.clone(),
+            Value::String(text) => persons_words(text).to_owned(),
             other => other.to_string(),
         })
         .unwrap_or_default()
@@ -109,7 +116,10 @@ fn user_texts(body: &Value) -> String {
         .into_iter()
         .flatten()
         .filter(|message| message["role"] == "user")
-        .map(|message| message["content"].to_string())
+        .map(|message| match &message["content"] {
+            Value::String(text) => json!(persons_words(text)).to_string(),
+            other => other.to_string(),
+        })
         .collect::<Vec<_>>()
         .join(" | ")
 }
@@ -159,6 +169,25 @@ fn answer(mut stream: TcpStream, seen: mpsc::Sender<Value>, release: &Mutex<mpsc
             refusal.len()
         );
     };
+    // Thinking fields sent back on assistant turns, as a strict schema sees them one at a time.
+    let carries = |field: &str| {
+        body["messages"].as_array().into_iter().flatten()
+            .any(|message| message["role"] == "assistant" && message.get(field).is_some())
+    };
+    // STRICT_SERVER refuses both fields, naming the first it meets as strict validators do.
+    if raw.contains("STRICT_SERVER") && carries("reasoning_content") {
+        return refuse(
+            &mut stream,
+            r#"{"error":{"message":"[{'type': 'extra_forbidden', 'loc': ('body', 'messages', 2, 'reasoning_content'), 'msg': 'Extra inputs are not permitted'}]","code":400}}"#,
+        );
+    }
+    if (raw.contains("STRICT_SERVER") || raw.contains("PICKY_SERVER")) && carries("reasoning") {
+        // PICKY_SERVER reads `reasoning_content` but has no `reasoning` field.
+        return refuse(
+            &mut stream,
+            r#"{"error":{"message":"Unsupported parameter: 'messages[2].reasoning'","type":"invalid_request_error","code":400}}"#,
+        );
+    }
     if raw.contains("TEXT_ONLY_SERVER") && raw.contains("\"image_url\"") {
         return refuse(
             &mut stream,
@@ -257,6 +286,10 @@ fn answer(mut stream: TcpStream, seen: mpsc::Sender<Value>, release: &Mutex<mpsc
         ]
     } else if (asked.starts_with("RUN ") || asked.starts_with("BACKGROUND")) && !ran {
         shell_call(&body, &asked, "call_1")
+    } else if let Some(plan) = asked.strip_prefix("THINK ").filter(|_| !ran) {
+        // THINK <plan> `command` thinks aloud in the field most servers stream, then runs the command.
+        let thought = json!({"choices": [{"index": 0, "delta": {"role": "assistant", "reasoning_content": format!("plan: {plan}")}}]});
+        std::iter::once(thought).chain(shell_call(&body, &asked, "think_1")).collect()
     } else if let Some(call) = script_call(&body, &asked) {
         // SCRIPT then one `tool arguments-json` per line, each sent once the last has its result.
         vec![
@@ -577,6 +610,18 @@ impl Backend {
 
     fn file(&self, name: &str) -> PathBuf {
         self.home.join("serve").join(name)
+    }
+
+    /// Stop the backend the way a person or a service manager does, so its chats end in order.
+    #[cfg(unix)]
+    fn stop_in_order(mut self) {
+        // SAFETY: kill takes integers; the pid is this test's own child.
+        unsafe { libc::kill(self.child.id() as i32, libc::SIGTERM) };
+        let deadline = Instant::now() + WAIT;
+        while self.child.try_wait().ok().flatten().is_none() {
+            assert!(Instant::now() < deadline, "the backend did not stop on SIGTERM");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     async fn connect(&self) -> Client {
@@ -5400,6 +5445,67 @@ async fn limits_are_saved_to_the_project_lock_through_the_backend() {
     );
     // A chat opens with what was saved.
     client.open(&folder).await;
+}
+
+/// The desktop sets how many steps each agent may take, and a new agent stops there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn steps_per_agent_are_saved_to_the_project_lock_and_bind_new_agents() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("agent-limits");
+    let original = "# my note\n[agents]\nmax_depth = 1\n";
+    std::fs::write(folder.join("medha.lock"), original).unwrap();
+    std::fs::write(folder.join("notes.txt"), "local only\n").unwrap();
+    let save = |value: Value| json!({"method": "settings.budget.save", "params": {"key": "agent_max_turns", "value": value}});
+    let limits = client
+        .about(&folder, json!({"method": "settings.budget"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        limits["limits"]["agent_max_turns"],
+        Value::Null,
+        "unset shows the default: {limits}"
+    );
+    client.about(&folder, save(json!(2))).await.unwrap();
+    let lock = std::fs::read_to_string(folder.join("medha.lock")).unwrap();
+    assert!(
+        lock.starts_with("# my note\n[agents]")
+            && lock.contains("max_turns = 2")
+            && lock.contains("max_depth = 1"),
+        "{lock}"
+    );
+    let limits = client
+        .about(&folder, json!({"method": "settings.budget"}))
+        .await
+        .unwrap();
+    assert_eq!(limits["limits"]["agent_max_turns"], 2, "{limits}");
+    for bad in [save(json!(0)), save(json!(1.5)), save(json!("many"))] {
+        assert!(client.about(&folder, bad.clone()).await.is_err(), "{bad}");
+    }
+
+    let chat = client.open(&folder).await;
+    let read = json!({"path": "notes.txt"});
+    let objective = format!("SCRIPT\nread {read}\nread {read}\nread {read}");
+    let spawn = json!({"name": "steps", "objective": objective, "wait": true});
+    let raw = scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[format!("agent_spawn {spawn}")],
+    )
+    .await;
+    assert!(
+        raw.contains(r#"\"status\":\"exhausted\""#),
+        "the agent stops at the saved two steps: {raw}"
+    );
+
+    client.about(&folder, save(Value::Null)).await.unwrap();
+    let lock = std::fs::read_to_string(folder.join("medha.lock")).unwrap();
+    assert!(
+        !lock.contains("max_turns") && lock.contains("max_depth = 1"),
+        "{lock}"
+    );
 }
 
 /// The desktop sets how long Medha waits for the person, its reviewer and its model server, in the person's own settings.

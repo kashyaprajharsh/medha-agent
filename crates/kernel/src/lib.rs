@@ -29,6 +29,7 @@ pub mod recovery;
 pub mod redact;
 mod refusals;
 mod rejections;
+pub use rejections::{ThinkingFields, thinking_fields_refused};
 mod repetition;
 pub mod request_images;
 pub mod review;

@@ -207,6 +207,21 @@ async fn apart<T: Send + 'static>(
         .map_err(|_| "the request stopped unexpectedly".to_string())?
 }
 
+/// A kept command outlives its chat; deleting the chat would leave it where nothing could stop it.
+fn refuse_with_kept_running(
+    running: impl Iterator<Item = String>,
+    whose: &str,
+) -> Result<(), String> {
+    let named: Vec<String> = running.map(|command| format!("`{command}`")).collect();
+    if named.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{whose} has a command still running: {}. Stop it first, then delete.",
+        named.join(", ")
+    ))
+}
+
 fn opened(
     folders: &Mutex<Kept<Workspace>>,
     folder: &Path,
@@ -348,6 +363,17 @@ impl Chats for ServeChats {
             let mut folders = folders
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // Refused before anything is closed, so a refusal leaves the folder as it was.
+            refuse_with_kept_running(
+                runtime::config::existing_state_dir(&folder)
+                    .map(|state| state.join("artifacts").join("tasks"))
+                    .and_then(|records| std::fs::read_dir(records).ok())
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .flat_map(|chat| tools::running_kept_tasks(&chat.path())),
+                "A chat in this folder",
+            )?;
             if let Some((held, _)) = folders.open.get(&folder) {
                 if Arc::strong_count(held) > 1 {
                     return Err(runtime::history::OPEN.into());
@@ -389,6 +415,13 @@ impl Chats for ServeChats {
                 return Err("This chat is not in this folder.".into());
             }
             let family = log.chat_with_agents(chat).map_err(failed)?;
+            let records = workspace.state.join("artifacts").join("tasks");
+            refuse_with_kept_running(
+                family
+                    .iter()
+                    .flat_map(|id| tools::running_kept_tasks(&records.join(id.to_string()))),
+                "This chat",
+            )?;
             let leases = runtime::history::hold(&workspace.state, &family)
                 .map_err(|error| error.to_string())?;
             log.hide_chats(&family).map_err(failed)?;

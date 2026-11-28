@@ -33,26 +33,32 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             };
             self.resolve_turn_images(cx, state, request, &mut candidate)
                 .await?;
-            let model_candidate = crate::provenance::for_model(&candidate);
+            let model_candidate = self.model_view(&candidate);
             let mut prepared = self
                 .provider
                 .prepare_request_in(&model_candidate, cx.request_owner)
                 .map_err(|error| KernelError::Provider(error.to_string()))?;
-            if state.gov.capped_requests() && self.provider.requested_output_tokens().is_none() {
-                // As long as the model allows and the budget can still pay for.
+            let default_cap = self.provider.default_output_cap();
+            let shapes_cap = self.provider.requested_output_tokens().is_none()
+                && (state.gov.capped_requests() || default_cap.is_some());
+            let mut sent_cap = None;
+            if shapes_cap {
                 let prompt = self.context.estimate_prepared(&prepared);
                 let prompt = prompt.map_or(0, |count| count.tokens);
-                let room = state.gov.output_room(prompt, self.price());
-                let cap = crate::budgets::capped_output(limits.max_output_tokens, room);
-                prepared = self
+                let cap = reply_cap(default_cap, &limits, &state.gov, self.price(), prompt);
+                match self
                     .provider
                     .with_output_limit(&prepared, cap)
                     .map_err(|error| KernelError::Provider(error.to_string()))?
-                    .ok_or_else(|| {
-                        KernelError::Provider(
+                {
+                    Some(bounded) => (prepared, sent_cap) = (bounded, Some(cap)),
+                    None if state.gov.capped_requests() => {
+                        return Err(KernelError::Provider(
                             "A capped task needs a provider that can bound its output".into(),
-                        )
-                    })?;
+                        ));
+                    }
+                    None => {}
+                }
             }
 
             let request_scope = format!(
@@ -75,12 +81,13 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                         self.provider.as_ref(),
                         &candidate,
                         cx.request_owner,
+                        self.chat_note.as_deref(),
                     )
                 {
                     let priced = self
                         .provider
                         .prepare_request_in(
-                            &crate::provenance::for_model(&prefix),
+                            &self.model_view(&prefix),
                             cx.request_owner,
                         )
                         .map_err(|error| KernelError::Provider(error.to_string()))?;
@@ -94,7 +101,21 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             }
 
             self.context.clear_preflight();
-            let preflight = match self.validated_preflight(&prepared, compile_control).await {
+            let mut counted = self.validated_preflight(&prepared, compile_control).await;
+            // The cap was set from an estimate; one the counted prompt leaves no room for is lowered and recounted.
+            if let (Some(sent), Ok(Some(count))) = (sent_cap, &counted) {
+                let fitted = reply_cap(default_cap, &limits, &state.gov, self.price(), count.tokens);
+                if fitted < sent
+                    && let Some(adjusted) = self
+                        .provider
+                        .with_output_limit(&prepared, fitted)
+                        .map_err(|error| KernelError::Provider(error.to_string()))?
+                {
+                    (prepared, sent_cap) = (adjusted, Some(fitted));
+                    counted = self.validated_preflight(&prepared, compile_control).await;
+                }
+            }
+            let preflight = match counted {
                 Ok(count) => count,
                 Err(KernelError::Interrupted) => {
                     if let Some(q) = interrupts.as_mut() {
@@ -246,6 +267,7 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                 let output_tokens =
                     self.provider
                         .requested_output_tokens()
+                        .or(sent_cap)
                         .or_else(|| {
                             let room = state
                                 .gov
@@ -276,5 +298,28 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             prepared_input_tokens,
             reserved_output_tokens,
         )))
+    }
+}
+
+/// A call's reply cap for this prompt: the default within the window left after a margin, and
+/// within what the model allows and a capped budget can still pay for.
+fn reply_cap(
+    default: Option<u64>,
+    limits: &crate::provider::ModelLimits,
+    gov: &crate::budgets::Governor,
+    price: Option<crate::types::Pricing>,
+    prompt: u64,
+) -> u64 {
+    let fitted = default.map(|cap| {
+        let left = limits.max_combined_tokens.map(|window| window.saturating_sub(prompt + 4_096));
+        left.map_or(cap, |left| cap.min(left.max(1)))
+    });
+    let model = match (fitted, limits.max_output_tokens) {
+        (Some(fitted), Some(model)) => Some(fitted.min(model)),
+        (fitted, model) => fitted.or(model),
+    };
+    match gov.capped_requests() {
+        true => crate::budgets::capped_output(model, gov.output_room(prompt, price)),
+        false => model.unwrap_or(1),
     }
 }

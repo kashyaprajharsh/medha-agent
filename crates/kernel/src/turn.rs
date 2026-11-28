@@ -37,6 +37,8 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
         let (mut thinking_off_tried, mut output_limit_retried) = (false, false);
         let (mut reasoning_reset, mut schemas_plain, mut reasoning_stripped) =
             (false, false, false);
+        // One retry per thinking field a server may refuse.
+        let mut thinking_stripped = 0u8;
         // A rate-limited key was already given its one more try.
         let mut limit_retried = false;
         let mut request = prepared.clone();
@@ -86,7 +88,12 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                 .reconcile_attempt(usage, price, error)
                 .map_err(KernelError::Budget)?;
             match outcome {
-                Ok(data) => break data,
+                Ok(data) => {
+                    if thinking_stripped > 0 {
+                        self.provider.keep_thinking_refusal();
+                    }
+                    break data;
+                }
                 Err((e, emitted)) => {
                     if matches!(e, crate::provider::ProviderError::Truncated) {
                         if !cut.tool_call {
@@ -276,6 +283,22 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                                 sink.notice(
                                     "This server could not use the pattern rules in the tool \
                                      descriptions. Sending them without those rules…",
+                                );
+                            })
+                        }
+                        crate::recovery::First::ThinkingField if thinking_stripped < 2 => {
+                            thinking_stripped += 1;
+                            let said = match &e {
+                                crate::provider::ProviderError::Status(_, said)
+                                | crate::provider::ProviderError::Response(said) => said.to_ascii_lowercase(),
+                                _ => String::new(),
+                            };
+                            let refused = crate::rejections::thinking_fields_refused(&said);
+                            let adjusted = self.provider.without_thinking_field(&request, refused);
+                            adjusted.ok().flatten().inspect(|_| {
+                                sink.notice(
+                                    "This server does not take earlier thinking back. Sending \
+                                     without it from now on…",
                                 );
                             })
                         }

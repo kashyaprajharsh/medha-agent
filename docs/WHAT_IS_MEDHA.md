@@ -2062,7 +2062,7 @@ not merge any files.
 | Spawn with `wait: true` | Up to the configured wait ceiling, normally 600 seconds | Waits for this spawn's child/batch. New input or the ceiling detaches the wait without cancelling children |
 | Child inactivity | Generating: 300s; in a tool: 900s; idle: 120s | Watchdog requests cooperative cancellation and reports exhausted with partial findings |
 | Human approval | Exempt from inactivity timeout | Waits for the operator. `quiet_ms` is null, not evidence of a stalled child |
-| Child turns | Requested cap, bounded by parent turn ceiling | Child stops when exhausted; tokens, cost and wall-clock ceilings use the parent's shared pool |
+| Child turns | `[agents] max_turns` (100), bounded by parent turn ceiling; the model cannot set it, and the desktop sets it under Limits as "Steps per agent" | Child stops when exhausted; tokens, cost and wall-clock ceilings use the parent's shared pool |
 
 Provider and individual tool deadlines can stop work before the child watchdog.
 Inactivity means no phase/progress update, not total lifetime. Kernel-backed children
@@ -3023,7 +3023,7 @@ enabled = true
 max_active = 100                # children alive at once, across the whole tree
 max_depth = 1                   # 1 keeps delegation flat (a child cannot spawn)
 write = true                    # allow writing children (worktree + patch)
-max_turns = 100                 # operator ceiling on ONE child's turns
+max_turns = 100                 # steps ONE child may take; only the person sets it
 min_wait_secs = 1               # floor stops a wait becoming a poll
 default_wait_secs = 120
 max_wait_secs = 600

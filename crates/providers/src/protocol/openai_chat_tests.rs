@@ -5,7 +5,8 @@ fn build_chat_messages(
     canonical_to_wire: &HashMap<&str, &str>,
 ) -> Vec<ChatMessage> {
     let ordered: Vec<_> = messages.iter().map(kernel::Message::ordered).collect();
-    lower_chat_messages(&ordered, canonical_to_wire, false).expect("plain history lowers to Chat")
+    lower_chat_messages(&ordered, canonical_to_wire, crate::reasoning_echo::Echo::OFF)
+        .expect("plain history lowers to Chat")
 }
 
 fn usage_of(body: serde_json::Value) -> kernel::Usage {
@@ -369,7 +370,7 @@ fn collisions_use_the_same_unique_names_in_definitions_and_history() {
         tools: vec![tool("a.b"), tool("a_b")],
     };
 
-    let body = prepare_body(&context, "model", true, None, Some(1_000), false).unwrap();
+    let body = prepare_body(&context, "model", true, None, Some(1_000), crate::reasoning_echo::Echo::OFF).unwrap();
     let definitions: Vec<&str> = body["tools"]
         .as_array()
         .unwrap()
@@ -396,7 +397,7 @@ fn request_body_contains_only_portable_chat_fields() {
         ordered: None,
         tools: Vec::new(),
     };
-    let body = prepare_body(&context, "model", true, Some("high"), Some(2_000), false).unwrap();
+    let body = prepare_body(&context, "model", true, Some("high"), Some(2_000), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(body["model"], "model");
     assert_eq!(body["reasoning_effort"], "high");
     assert_eq!(body["max_tokens"], 2_000);
@@ -494,13 +495,13 @@ fn thinking_goes_back_only_where_a_server_requires_it() {
         serde_json::to_value(lowered).unwrap()
     };
 
-    let required = sent(true);
+    let required = sent(crate::reasoning_echo::Echo::PADDED);
     assert_eq!(required[1]["reasoning_content"], "weighing it");
     assert_eq!(
         required[3]["reasoning_content"], " ",
         "a blank would be refused"
     );
-    let strict = sent(false);
+    let strict = sent(crate::reasoning_echo::Echo::OFF);
     let strict = strict.as_array().unwrap();
     assert!(strict.iter().all(|m| m.get("reasoning_content").is_none()));
 
@@ -562,7 +563,7 @@ fn ordered_user_image_is_lowered_to_chat_content() {
         trust: None,
     }];
 
-    let lowered = lower_chat_messages(&messages, &HashMap::new(), false).unwrap();
+    let lowered = lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered[0].content[0]["text"], "what is this?");
     assert_eq!(
         lowered[0].content[1]["image_url"]["url"],
@@ -572,7 +573,7 @@ fn ordered_user_image_is_lowered_to_chat_content() {
         image.source = MediaSource::Artifact("sha256:unresolved".into());
     }
     assert!(
-        lower_chat_messages(&messages, &HashMap::new(), false)
+        lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF)
             .err()
             .expect("unresolved artifact is refused")
             .to_string()
@@ -595,7 +596,7 @@ fn chat_rejects_its_own_replay_state_but_ignores_foreign_state() {
         })],
         trust: None,
     }];
-    let error = lower_chat_messages(&own, &HashMap::new(), false)
+    let error = lower_chat_messages(&own, &HashMap::new(), crate::reasoning_echo::Echo::OFF)
         .err()
         .expect("own replay state must be rejected");
     assert!(error.to_string().contains("cannot replay provider state"));
@@ -608,7 +609,7 @@ fn chat_rejects_its_own_replay_state_but_ignores_foreign_state() {
         })],
         trust: None,
     }];
-    let lowered = lower_chat_messages(&foreign, &HashMap::new(), false).unwrap();
+    let lowered = lower_chat_messages(&foreign, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered[0].content, "hello");
 }
 
@@ -631,7 +632,7 @@ fn multiple_ordered_tool_results_become_ordered_chat_messages() {
         trust: None,
     }];
 
-    let lowered = lower_chat_messages(&messages, &HashMap::new(), false).unwrap();
+    let lowered = lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered.len(), 2);
     assert_eq!(lowered[0].tool_call_id.as_deref(), Some("one"));
     assert_eq!(lowered[1].tool_call_id.as_deref(), Some("two"));
@@ -656,7 +657,7 @@ fn assistant_interleaving_that_chat_cannot_express_fails_closed() {
         trust: None,
     }];
 
-    let error = lower_chat_messages(&messages, &HashMap::new(), false)
+    let error = lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF)
         .err()
         .expect("unrepresentable interleaving must be rejected");
     assert!(error.to_string().contains("text after a tool call"));

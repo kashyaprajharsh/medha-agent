@@ -592,6 +592,8 @@ pub struct Kernel<P: Provider, L: EventLog> {
     sub_agent: bool,
     /// Ownership outlives the tool graph and adapters' destructured startup data.
     session_owner: Option<Arc<dyn SessionOwner>>,
+    /// This chat's own details, sent before its first message so the system prompt stays the same for every chat.
+    chat_note: Option<String>,
 }
 
 /// Tool-result payloads larger than this spill to the artifact store and are
@@ -853,6 +855,7 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             started_sessions: Arc::default(),
             sub_agent: false,
             session_owner: None,
+            chat_note: None,
         }
     }
 
@@ -903,6 +906,8 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             started_sessions: Arc::clone(&self.started_sessions),
             sub_agent: true,
             session_owner: self.session_owner.clone(),
+            // A sub-agent runs its own chat; the parent's details are not its own.
+            chat_note: None,
         }
     }
 
@@ -1229,6 +1234,17 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
     pub fn with_review_timeout(mut self, timeout: std::time::Duration) -> Self {
         self.review_timeout = timeout;
         self
+    }
+
+    /// Send `note` before this chat's first message in every request.
+    pub fn with_chat_note(mut self, note: Option<String>) -> Self {
+        self.chat_note = note;
+        self
+    }
+
+    /// `context` as this chat's model reads it.
+    pub(crate) fn model_view<'a>(&self, context: &'a CompiledContext) -> std::borrow::Cow<'a, CompiledContext> {
+        crate::provenance::with_note(crate::provenance::for_model(context), self.chat_note.as_deref())
     }
 
     /// Set limits for what one tool result, and one round of them, may put in

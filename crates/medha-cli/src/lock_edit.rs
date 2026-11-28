@@ -71,6 +71,31 @@ pub(crate) fn set_budget_limit(
     Ok(edited)
 }
 
+/// Sets `[agents] max_turns`, the steps each agent may take, or removes it for `None` so the default applies.
+pub(crate) fn set_agent_turns(text: &str, value: Option<&serde_json::Value>) -> Result<String> {
+    let line = match value {
+        None => None,
+        Some(value) => match value.as_u64() {
+            Some(number) if number > 0 => Some(format!("max_turns = {number}")),
+            _ => bail!("Steps per agent must be a whole number above zero"),
+        },
+    };
+    let edited = set_table_key(text, "agents", "max_turns", line)?;
+    parse(&edited)?;
+    Ok(edited)
+}
+
+/// `[agents] max_turns` as written in the file, or `None` when the default applies.
+pub(crate) fn agent_turns(text: &str) -> Option<u64> {
+    let table: toml::Table = toml::from_str(text).ok()?;
+    table
+        .get("agents")?
+        .get("max_turns")?
+        .as_integer()?
+        .try_into()
+        .ok()
+}
+
 fn parse(text: &str) -> Result<lockfile::MedhaLock> {
     toml::from_str(text)
         .map_err(|error| anyhow::anyhow!("The edit would make medha.lock invalid: {error}"))

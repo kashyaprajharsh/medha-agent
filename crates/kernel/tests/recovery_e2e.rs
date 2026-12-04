@@ -1163,6 +1163,51 @@ async fn thinking_caught_in_a_loop_is_stopped_early_and_asked_for_again_without_
     assert_eq!(stubborn.asked.lock().unwrap().len(), 2);
 }
 
+/// Thinking that goes round a long passage, each line of it different, is caught too.
+#[tokio::test]
+async fn thinking_that_goes_round_a_long_passage_is_stopped() {
+    let passage: String = (0..300)
+        .map(|line| format!("Check {line}: the glyph at column {line} reads as before, so far.\n"))
+        .collect();
+    assert!(passage.len() > 16_000);
+    let mut looping = streamed(&passage.repeat(30), Block::Reasoning);
+    looping.push(text("never reached"));
+    let provider = Scripted::new(vec![(looping, Whole)], (vec![text("answer")], Whole));
+    let ran = run(provider.clone()).await;
+    assert_eq!(ran.stop, Ok(StopReason::Finished));
+    assert_eq!(ran.messages.last().unwrap().content, "answer");
+    assert_eq!(provider.asked.lock().unwrap().len(), 2);
+}
+
+/// Thinking that restates a long passage once more and then moves on is left to finish.
+#[tokio::test]
+async fn thinking_that_restates_a_long_passage_once_is_not_stopped() {
+    let passage: String = (0..600)
+        .map(|line| {
+            format!(
+                "Row {line}: weight {} carried into the next column.\n",
+                line * 7
+            )
+        })
+        .collect();
+    let working: String = (0..3_000)
+        .map(|step| {
+            format!(
+                "Step {step}: residual {} after the update.\n",
+                step * 31 % 997
+            )
+        })
+        .collect();
+    let thinking = format!("{passage}{passage}{working}");
+    let mut reply = streamed(&thinking, Block::Reasoning);
+    reply.push(text("answer"));
+    let provider = Scripted::new(Vec::new(), (reply, Whole));
+    let ran = run(provider.clone()).await;
+    assert_eq!(ran.stop, Ok(StopReason::Finished));
+    assert_eq!(ran.messages.last().unwrap().content, "answer");
+    assert_eq!(provider.asked.lock().unwrap().len(), 1);
+}
+
 /// Long thinking that keeps moving on is left to finish.
 #[tokio::test]
 async fn long_thinking_that_moves_on_is_not_stopped() {

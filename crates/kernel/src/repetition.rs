@@ -99,8 +99,8 @@ fn one_long_unit(chars: &[char]) -> bool {
 /// How much more a streaming reply must grow before it is judged again.
 const STEP: usize = 8_192;
 /// How much of its end is judged: a loop shows in its latest part long before
-/// the whole reply is mostly loop.
-const TAIL: usize = 32_768;
+/// the whole reply is mostly loop. Holds five turns of a loop up to ~26 KB long.
+const TAIL: usize = 131_072;
 
 /// Visible text shorter than this is judged only once it is cut off: an answer
 /// asked to repeat something ends on its own well before it.

@@ -358,6 +358,73 @@ mod count_tokens_tests {
         assert!(error.contains("parse"), "{error}");
     }
 
+    /// Mistral's stream with thinking on: thinking as list items, then plain text, then a tool call.
+    #[tokio::test]
+    async fn a_stream_with_thinking_sent_as_content_items_is_read() {
+        let blocks = answer_streaming_request(
+            "text/event-stream",
+            r#"data: {"choices":[{"delta":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"plan the "}]}]}}]}
+
+data: {"choices":[{"delta":{"content":[{"type":"thinking","thinking":"step"},{"type":"reference","reference_ids":[1]}]}}]}
+
+data: {"choices":[{"delta":{"content":""}}]}
+
+data: {"choices":[{"delta":{"content":[{"type":"text","text":"Reading "}]}}]}
+
+data: {"choices":[{"delta":{"content":"the file."}}]}
+
+data: {"choices":[{"delta":{"content":null,"tool_calls":[{"index":0,"id":"abc123xyz","function":{"name":"fs_read","arguments":"{\"path\":\"a\"}"}}]},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+"#,
+        )
+        .await
+        .unwrap();
+
+        let thinking: String = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Reasoning(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(thinking, "plan the step", "{blocks:?}");
+        assert_eq!(spoken(&blocks), "Reading the file.", "{blocks:?}");
+        let call = blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::ToolIntent(call) => Some(call),
+                _ => None,
+            })
+            .expect("the tool call");
+        assert_eq!(call.id, "abc123xyz");
+        assert_eq!(call.args["path"], "a");
+    }
+
+    /// The same shape in a whole reply, and thinking under the `reasoning_text` spelling.
+    #[tokio::test]
+    async fn a_whole_reply_with_content_items_or_reasoning_text_is_read() {
+        for (body, thinking) in [
+            (
+                r#"{"choices":[{"message":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"weigh it"}]},{"type":"text","text":"Hello!"}]},"finish_reason":"stop"}]}"#,
+                "weigh it",
+            ),
+            (
+                r#"{"choices":[{"message":{"role":"assistant","content":"Hello!","reasoning_text":"third"},"finish_reason":"stop"}]}"#,
+                "third",
+            ),
+        ] {
+            let blocks = answer_streaming_request("application/json", body)
+                .await
+                .unwrap();
+            assert!(
+                matches!(&blocks[..], [Block::Reasoning(r), Block::Text(t), ..] if r == thinking && t == "Hello!"),
+                "{blocks:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn declared_vllm_counter_posts_the_full_prepared_input() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

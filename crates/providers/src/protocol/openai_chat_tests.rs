@@ -319,7 +319,10 @@ fn stream_chunk_accepts_null_fields_and_both_reasoning_spellings() {
             "reasoning":null,"tool_calls":null}}],"usage":null}"#;
     let parsed: StreamChunk = serde_json::from_str(chunk).expect("null fields must parse");
     let delta = &parsed.choices.first().expect("one choice").delta;
-    assert_eq!(delta.content.as_deref(), Some("hi"));
+    assert_eq!(
+        content_pieces(delta.content.clone()),
+        vec![Piece::Text("hi".into())]
+    );
     assert!(delta.tool_calls.is_empty());
 }
 

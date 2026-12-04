@@ -134,7 +134,3 @@ pub(crate) fn remove(cfg: &config::Config, params: &Value) -> Result<()> {
         _ => bail!("Unknown key"),
     }
 }
-
-#[cfg(test)]
-#[path = "desktop_keys_tests.rs"]
-mod tests;

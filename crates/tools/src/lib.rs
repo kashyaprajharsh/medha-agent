@@ -13,6 +13,7 @@ mod checkpoints;
 mod documents;
 mod edit_match;
 mod file_checks;
+mod keyless_search;
 mod lanes;
 mod model_view;
 mod outbound;
@@ -21,6 +22,7 @@ mod protected_patches;
 mod protected_writes;
 mod read_revisions;
 pub mod search_environment;
+mod secret_marks;
 mod shell_hints;
 mod shown;
 mod tool_inventory;
@@ -928,7 +930,7 @@ pub struct ToolRegistry {
     task_records: Option<std::path::PathBuf>,
     /// Live web-search configuration shared with the `web.*` tools. The TUI's
     /// `/search` writes it; the tools read it per call, so a provider change
-    /// takes effect mid-session. Defaults to keyless DuckDuckGo.
+    /// takes effect mid-session. Defaults to keyless search.
     search: SearchHandle,
     /// The surface's question-asker, populated by `main` per surface (TUI vs
     /// headless). `None` inside = no interactive user → `clarify` reports skipped.
@@ -1327,9 +1329,17 @@ impl Executor for ToolRegistry {
     }
 
     fn specs(&self) -> Vec<ToolSpec> {
+        // A question no one can answer is not offered.
+        let unanswered = self
+            .clarify
+            .lock()
+            .ok()
+            .and_then(|asker| asker.clone())
+            .is_some_and(|asker| !asker.available());
         let mut specs: Vec<ToolSpec> = self
             .tools
             .values()
+            .filter(|t| !(unanswered && t.name() == "clarify"))
             .map(|t| ToolSpec {
                 name: t.name().to_string(),
                 description: t.description().to_string(),
@@ -2442,6 +2452,9 @@ impl Tool for FsWrite {
                 Err(_) => (String::new(), true),
             },
         };
+        if secret_marks::written(&old, &content) {
+            return Err(ToolError::Args(secret_marks::write_refused(&path)));
+        }
         if old != content
             && !self
                 .shown
@@ -2745,7 +2758,7 @@ impl Tool for FsEdit {
                             .stale(guard.resolved(), &inspection.state, &content);
                     miss_help(&self.shown, edit_match::help(&content, &old_s), why)
                 }
-                edit_match::Miss::Ambiguous(_) => String::new(),
+                edit_match::Miss::Ambiguous(_) | edit_match::Miss::Mark => String::new(),
             };
             ToolError::Failed(format!("{}{help}", missed(miss, &path)))
         })?;
@@ -4316,12 +4329,12 @@ pub(crate) fn validate_connected_peer(
     Ok(())
 }
 
-/// The selected search backend. DuckDuckGo is the keyless default; a selected
+/// The selected search backend. Keyless search is the default; a selected
 /// provider's failure never sends the query to a different provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SearchProvider {
     #[default]
-    DuckDuckGo,
+    Keyless,
     Tavily,
     Brave,
     Searxng,
@@ -4331,25 +4344,25 @@ impl SearchProvider {
     /// Stable lowercase id used in config.toml and credential keys.
     pub fn as_str(self) -> &'static str {
         match self {
-            SearchProvider::DuckDuckGo => "duckduckgo",
+            SearchProvider::Keyless => "duckduckgo",
             SearchProvider::Tavily => "tavily",
             SearchProvider::Brave => "brave",
             SearchProvider::Searxng => "searxng",
         }
     }
-    /// Parse a config/id string; anything unrecognized → DuckDuckGo (safe default).
+    /// Parse a config/id string; anything unrecognized → Keyless (safe default).
     pub fn from_id(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "tavily" => SearchProvider::Tavily,
             "brave" => SearchProvider::Brave,
             "searxng" => SearchProvider::Searxng,
-            _ => SearchProvider::DuckDuckGo,
+            _ => SearchProvider::Keyless,
         }
     }
     /// Human-facing label for TUI notices/pickers.
     pub fn label(self) -> &'static str {
         match self {
-            SearchProvider::DuckDuckGo => "DuckDuckGo",
+            SearchProvider::Keyless => "Keyless",
             SearchProvider::Tavily => "Tavily",
             SearchProvider::Brave => "Brave",
             SearchProvider::Searxng => "SearXNG",
@@ -4444,7 +4457,7 @@ impl Tool for WebSearch {
     fn check_outbound(&self, args: &Value) -> Result<(), ToolError> {
         let selected = outbound::selected(&read_search(&self.search)).map_err(ToolError::Failed)?;
         let destination = selected.as_ref().map_or_else(
-            || "https://html.duckduckgo.com/html/".into(),
+            || keyless_search::FIRST.into(),
             outbound::Selected::destination,
         );
         kernel::egress::peek(&destination, &json!({"query":arg_str(args,"query")?}))
@@ -4458,8 +4471,8 @@ impl Tool for WebSearch {
     }
     fn description(&self) -> &str {
         "Search the web. Returns {title, url, snippet}. Uses the provider the \
-         user configured via /search. DuckDuckGo is the keyless default. Selected \
-         provider failures are returned without switching providers. Follow up by fetching a result url."
+         user configured via /search; without one it tries Parallel, Exa, then DuckDuckGo, no key needed. \
+         Selected provider failures are returned without switching providers. Follow up by fetching a result url."
     }
     fn blast_radius(&self) -> BlastRadius {
         BlastRadius::Read
@@ -4483,54 +4496,8 @@ impl Tool for WebSearch {
         if let Some(selected) = outbound::selected(&cfg).map_err(ToolError::Failed)? {
             return selected.run(&client, &query, max).await;
         }
-        duckduckgo_search(&client, &query, max).await
+        keyless_search::search(&client, &query, max).await
     }
-}
-
-/// Parses a DuckDuckGo results page (`html` string, `max` cap) into result values.
-type DdgParser = fn(&str, usize) -> Vec<Value>;
-
-async fn duckduckgo_search(
-    client: &reqwest::Client,
-    query: &str,
-    max: usize,
-) -> Result<Value, ToolError> {
-    let endpoints: [(&str, DdgParser); 2] = [
-        ("https://html.duckduckgo.com/html/", parse_ddg),
-        ("https://lite.duckduckgo.com/lite/", parse_ddg_lite),
-    ];
-    let mut last_err = String::from("no results parsed (DuckDuckGo may be anti-botting)");
-    for (url, parse) in endpoints {
-        kernel::egress::check(url, &json!({"query":query})).map_err(ToolError::Security)?;
-        let resp = client
-            .post(url)
-            .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
-            .header(reqwest::header::REFERER, "https://duckduckgo.com/")
-            .form(&[("q", query)])
-            .send()
-            .await;
-        let html = match resp {
-            Ok(r) => match r.text().await {
-                Ok(t) => t,
-                Err(e) => {
-                    last_err = e.to_string();
-                    continue;
-                }
-            },
-            Err(e) => {
-                last_err = e.to_string();
-                continue;
-            }
-        };
-        let results = parse(&html, max); // sync: scraper DOM never crosses an await
-        if !results.is_empty() {
-            let count = results.len();
-            return Ok(
-                json!({ "query": query, "results": results, "count": count, "backend": "duckduckgo" }),
-            );
-        }
-    }
-    Err(ToolError::Failed(last_err))
 }
 
 /// Brave Search API (free tier; reliable). Header auth, JSON results.
@@ -5056,7 +5023,18 @@ async fn fetch_plain(url: &str) -> Result<Value, ToolError> {
     }
 
     let raw = read_body_capped(resp, 16 * 1024 * 1024).await?;
+    fetched_page(url, code, &ctype, raw).await
+}
+
+/// A fetched body for the model: data as it came, HTML and text as Markdown, else its type and size.
+async fn fetched_page(url: &str, code: u16, ctype: &str, raw: Vec<u8>) -> Result<Value, ToolError> {
     let body = String::from_utf8_lossy(&raw).into_owned();
+    if ["json", "javascript", "yaml", "toml", "csv"]
+        .iter()
+        .any(|kind| ctype.contains(kind))
+    {
+        return Ok(json!({ "url": url, "status": code, "title": "", "content": body }));
+    }
     let title = extract_title(&body);
 
     // Only HTML/text is converted. Binary content (PDF, images, …) must NOT
@@ -5069,7 +5047,7 @@ async fn fetch_plain(url: &str) -> Result<Value, ToolError> {
         || (ctype.is_empty() && body.trim_start().starts_with('<'));
     if !texty {
         let kind = if ctype.is_empty() {
-            "binary content".to_string()
+            "binary content"
         } else {
             ctype
         };
@@ -5213,8 +5191,8 @@ impl Tool for Web {
         "Reach the open web.\n\
          \n\
          `op: \"search\"` — find pages by `query`. Returns {title, url, snippet}; \
-         uses the configured provider; DuckDuckGo is the keyless default. No \
-         fallback to another provider. Follow up by fetching a result's url.\n\
+         uses the configured provider, or without one Parallel, Exa, then DuckDuckGo. \
+         A configured provider never falls back to another. Follow up by fetching a result's url.\n\
          `op: \"fetch\"` — read ONE known `url` as Markdown. Third-party Tavily \
          extraction requires an explicit saved setting as well as a key.\n\
          `op: \"crawl\"` — read MANY pages under one root `url` in a single call \
@@ -5812,8 +5790,8 @@ fn wall_seconds(started: std::time::Instant) -> f64 {
     (started.elapsed().as_secs_f64() * 10.0).round() / 10.0
 }
 
-/// Foreground waits: a watched chat hands a command to the background after the first, an unwatched run stops it
-/// at the second; a model's own `timeout_s` replaces either, up to the maximum.
+/// Foreground waits: a watched chat hands a command to the background after the first, never later; an unwatched
+/// run stops it at the second, or at the model's own `timeout_s` up to the maximum.
 const SHELL_HANDOVER_SECS: u64 = 30;
 const SHELL_TIMEOUT_SECS: u64 = 300;
 const SHELL_TIMEOUT_MAX_SECS: u64 = 600;
@@ -5849,6 +5827,8 @@ const TASK_NOTE_OUTPUT: usize = 2_000;
 const TASK_NOTIFY_MIN_SECS: u64 = 60;
 /// How long `until` waits when no `wait_s` is given.
 const TASK_WAIT_DEFAULT_SECS: u64 = 30;
+/// The longest one `task.output` call waits, so a check never holds the turn for long.
+const TASK_WAIT_MAX_SECS: u64 = 300;
 const NETWORK_DISABLED_HINT: &str = "The active sandbox denies network access. Set network=true to \
      request a grant before running. This command was not automatically replayed; inspect partial \
      side effects before rerunning. The original error may also have another cause.";
@@ -5978,6 +5958,8 @@ struct TaskEntry {
     read: (u64, u64),
     /// Outlives this chat closing, until stopped.
     keep: bool,
+    /// Left running when its foreground wait ran out.
+    handed_over: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6274,6 +6256,7 @@ impl TaskTable {
                         command,
                         read: (0, 0),
                         keep: record["keep_running"] == true,
+                        handed_over: false,
                     },
                 );
             tokio::spawn(report_task_end(
@@ -6424,9 +6407,23 @@ impl TaskTable {
                 command,
                 read: (0, 0),
                 keep: false,
+                handed_over: false,
             },
         );
         Ok(())
+    }
+
+    /// Mark a task as left running because its foreground wait ran out.
+    fn hand_over(&self, id: &str) {
+        if let Some(task) = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .get_mut(id)
+        {
+            task.handed_over = true;
+        }
     }
 
     /// Mark a task to outlive this chat closing, until it is stopped.
@@ -6756,6 +6753,7 @@ impl TaskTable {
                 id: id.clone(),
                 command: t.command.clone(),
                 running: t.proc.is_running(),
+                handed_over: t.handed_over,
             })
             .collect();
         out.sort_by(|a, b| a.id.cmp(&b.id));
@@ -7057,7 +7055,7 @@ impl Tool for ShellExec {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": SHELL_TIMEOUT_MAX_SECS,
-                    "description": "Seconds to wait (default 30, maximum 600). Then it runs on in the background if this chat can report its end, else stops (default 300 there)."
+                    "description": "Seconds this call waits, at most 30. A command still running then keeps running in the background, not stopped; wait for it with task.output. Where background runs are refused, it is stopped then instead (default 300, max 600)."
                 },
                 "background": {
                     "type": "boolean",
@@ -7109,14 +7107,22 @@ impl Tool for ShellExec {
                 "command access has not been approved; command was not run".into(),
             ));
         }
-        let wait_note = plan.asked_timeout_s.map(|asked| {
-            format!("timeout_s {asked} is past the maximum: wait limit capped at {SHELL_TIMEOUT_MAX_SECS} s")
-        });
-        let command = plan.command;
-        let timeout_s = plan.timeout_s.unwrap_or(match attended {
+        let limit = match attended {
             true => SHELL_HANDOVER_SECS,
-            false => SHELL_TIMEOUT_SECS,
-        });
+            false => SHELL_TIMEOUT_MAX_SECS,
+        };
+        let wait_note = plan
+            .asked_timeout_s
+            .or(plan.timeout_s)
+            .filter(|asked| *asked > limit)
+            .map(|asked| {
+                format!("timeout_s {asked} is past the maximum: wait limit capped at {limit} s")
+            });
+        let command = plan.command;
+        let timeout_s = match attended {
+            true => plan.timeout_s.unwrap_or(SHELL_HANDOVER_SECS).min(limit),
+            false => plan.timeout_s.unwrap_or(SHELL_TIMEOUT_SECS),
+        };
         let workdir = plan.workdir;
         let deadline = std::time::Duration::from_secs(timeout_s);
         let mut env = shell_env();
@@ -7210,6 +7216,9 @@ impl Tool for ShellExec {
             if let (Some(done), Some(id)) = (done, registered.release()) {
                 if plan.keep_running {
                     self.tasks.keep(&id);
+                }
+                if !background && !matches!(waited, ShellWait::Released) {
+                    self.tasks.hand_over(&id);
                 }
                 self.tasks.remember_running(
                     &id,
@@ -7400,7 +7409,7 @@ struct TaskOutput {
     tasks: Arc<TaskTable>,
 }
 
-/// Seconds a `task.output` call waits: as asked, else 30 with `until`, else none, never past the shell maximum.
+/// Seconds a `task.output` call waits: as asked, else 30 with `until`, else none, never past its maximum.
 fn task_wait_secs(args: &Value) -> u64 {
     let default = if args.get("until").and_then(Value::as_str).is_some() {
         TASK_WAIT_DEFAULT_SECS
@@ -7410,7 +7419,7 @@ fn task_wait_secs(args: &Value) -> u64 {
     args.get("wait_s")
         .and_then(Value::as_u64)
         .unwrap_or(default)
-        .min(SHELL_TIMEOUT_MAX_SECS)
+        .min(TASK_WAIT_MAX_SECS)
 }
 
 #[async_trait]
@@ -7438,7 +7447,7 @@ impl Tool for TaskOutput {
             "properties": {
                 "task_id": { "type": "string", "description": "Task id from shell.exec or task.output (omit to list all tasks)" },
                 "full": { "type": "boolean", "description": "Everything it printed that is still held, not only what is new" },
-                "wait_s": { "type": "integer", "minimum": 0, "maximum": SHELL_TIMEOUT_MAX_SECS, "description": "Wait up to this long for new output or the end" },
+                "wait_s": { "type": "integer", "minimum": 0, "maximum": TASK_WAIT_MAX_SECS, "description": "Wait up to this long for new output or the end" },
                 "until": { "type": "string", "description": "Return as soon as this text is printed or the task ends (waits up to wait_s, or 30 seconds)" }
             }
         })
@@ -7637,6 +7646,7 @@ fn missed(miss: edit_match::Miss, path: &str) -> String {
             "old_string matches {count} places in {path}; pass replace_all or include more \
              surrounding lines so it matches one"
         ),
+        edit_match::Miss::Mark => secret_marks::edit_refused(path),
     }
 }
 
@@ -7726,6 +7736,13 @@ fn apply_edits_inner(
                 ToolError::Failed(format!(
                     "edit #{n}: old_string matches {count} places; pass replace_all or include \
                      more surrounding lines so it matches one"
+                )),
+                None,
+            ),
+            edit_match::Miss::Mark => (
+                ToolError::Failed(format!(
+                    "edit #{n}: {}",
+                    secret_marks::edit_refused("the file")
                 )),
                 None,
             ),
@@ -10905,6 +10922,10 @@ mod tests {
         );
         let list = run(&reg, "task.output", json!({})).await;
         assert!(list.payload["tasks"].as_array().unwrap().is_empty());
+        assert_eq!(
+            task_wait_secs(&json!({ "task_id": "t1", "wait_s": 600 })),
+            300
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

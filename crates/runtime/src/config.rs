@@ -279,7 +279,7 @@ where
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SearchConfig {
-    /// Provider id; `None` uses the keyless DuckDuckGo default.
+    /// Provider id; `None` uses keyless search.
     #[serde(default)]
     pub provider: Option<String>,
     #[serde(default)]
@@ -508,7 +508,7 @@ pub fn search_cred_id(provider: tools::SearchProvider) -> Option<&'static str> {
     match provider {
         tools::SearchProvider::Tavily => Some("search://tavily"),
         tools::SearchProvider::Brave => Some("search://brave"),
-        tools::SearchProvider::DuckDuckGo | tools::SearchProvider::Searxng => None,
+        tools::SearchProvider::Keyless | tools::SearchProvider::Searxng => None,
     }
 }
 
@@ -549,7 +549,7 @@ pub fn resolve_search(cfg: &Config) -> tools::SearchSettings {
 pub fn resolve_search_with(cfg: &Config, env: SearchEnv) -> tools::SearchSettings {
     let provider = match cfg.search.provider.as_deref() {
         Some(p) => tools::SearchProvider::from_id(p),
-        None => tools::SearchProvider::DuckDuckGo,
+        None => tools::SearchProvider::Keyless,
     };
     tools::SearchSettings {
         provider,
@@ -2227,7 +2227,10 @@ pub fn load_key(base_url: &str) -> Option<String> {
             adopted.or_else(|| file_load_key(base_url))
         } else {
             file_load_key(base_url).or_else(|| {
-                let legacy = keychain_load_key(base_url);
+                // A store named by MEDHA_CRED_STORE is the only one looked in.
+                let legacy = (!key_store_forced())
+                    .then(|| keychain_load_key(base_url))
+                    .flatten();
                 if let Some(key) = &legacy {
                     let _ = write_key_file_locked(base_url, key);
                 }
@@ -2251,7 +2254,7 @@ pub(crate) fn read_key(id: &str) -> Result<Option<String>> {
             .map(|key| sealed::unseal(&key))
             .transpose()?;
         if !prefer_keychain() {
-            return Ok(filed.or_else(|| keychain_load_key(id)));
+            return Ok(filed.or_else(|| (!key_store_forced()).then(|| keychain_load_key(id))?));
         }
         match keychain::get_and_adopt(id) {
             Ok(Some(key)) => Ok(Some(key)),
@@ -2753,7 +2756,7 @@ mod tests {
     #[test]
     fn set_search_records_provider_and_scopes_searxng_url() {
         let mut cfg = Config::default();
-        assert_eq!(cfg.search_provider(), tools::SearchProvider::DuckDuckGo);
+        assert_eq!(cfg.search_provider(), tools::SearchProvider::Keyless);
 
         cfg.set_search(
             tools::SearchProvider::Searxng,
@@ -2776,7 +2779,7 @@ mod tests {
     #[test]
     fn search_provider_id_round_trips_for_config_serialization() {
         for p in [
-            tools::SearchProvider::DuckDuckGo,
+            tools::SearchProvider::Keyless,
             tools::SearchProvider::Tavily,
             tools::SearchProvider::Brave,
             tools::SearchProvider::Searxng,
@@ -2785,7 +2788,7 @@ mod tests {
         }
         assert_eq!(
             tools::SearchProvider::from_id("nonsense"),
-            tools::SearchProvider::DuckDuckGo
+            tools::SearchProvider::Keyless
         );
     }
 }

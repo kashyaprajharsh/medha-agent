@@ -204,10 +204,11 @@ impl ProviderProfile {
         }
     }
 
-    /// The reply cap a chat call is sent when the person set none, so a reply looping in its
-    /// thinking ends long before a task's time does. The kernel lowers it to the room left.
+    /// The reply cap a chat call is sent when the person set none: the model's own limit, or
+    /// 32,000 when that is unknown. The kernel lowers it to the room left.
     pub fn default_reply_cap(&self) -> Option<u64> {
-        (self.protocol == Protocol::OpenAiChat).then_some(32_000)
+        (self.protocol == Protocol::OpenAiChat)
+            .then(|| crate::models_dev::output_limit(self).unwrap_or(32_000))
     }
 
     pub(crate) fn chat_token_limit_field(&self) -> &'static str {

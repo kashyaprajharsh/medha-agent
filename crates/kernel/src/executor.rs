@@ -10,6 +10,8 @@ pub struct BackgroundTask {
     pub id: String,
     pub command: String,
     pub running: bool,
+    /// Its wait ran out and Medha left it running, so the model may still need its result.
+    pub handed_over: bool,
 }
 
 /// A command that was left running has ended, or has news on the way there.

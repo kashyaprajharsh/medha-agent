@@ -5,6 +5,7 @@ fn applied(content: &str, old: &str, new: &str) -> Replaced {
         let why = match miss {
             Miss::NotFound => "not found".to_string(),
             Miss::Ambiguous(n) => format!("{n} matches"),
+            Miss::Mark => "mark".to_string(),
         };
         panic!("expected a match, got {why}")
     })

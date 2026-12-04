@@ -88,6 +88,7 @@ impl SessionOptions {
             },
             first_run_setup: self.first_run_setup,
             may_start_unconfigured: self.may_start_unconfigured,
+            unattended: self.unattended,
             session_mcp: self.session_mcp.clone(),
         }
     }
@@ -171,6 +172,7 @@ impl SessionOptions {
             },
             first_run_setup: chosen.first_run_setup,
             may_start_unconfigured: chosen.may_start_unconfigured,
+            unattended: chosen.unattended,
             session_mcp: chosen.session_mcp,
             ..Self::default()
         })
@@ -252,6 +254,8 @@ pub struct SessionOptions {
     pub session_mcp: Vec<protocol::SessionMcpServer>,
     /// Who can answer the chat's approvals and questions.
     pub answer: protocol::Answerer,
+    /// No one can answer the chat's questions, though its approvals are still answered.
+    pub unattended: bool,
 }
 
 #[cfg(test)]

@@ -604,18 +604,104 @@ async fn a_command_result_tells_the_model_how_long_it_ran() {
     );
 }
 
-/// A wait longer than the shell allows is capped at the longest one and says only that, never a wait that did not happen.
+/// In a chat a wait longer than 30 s is capped there and says only that, never a wait that did not happen.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_shell_wait_past_the_maximum_runs_at_the_maximum_and_says_so() {
+async fn a_shell_wait_past_the_chat_maximum_runs_at_the_maximum_and_says_so() {
     let world = World::new();
     let backend = world.backend();
     let mut client = backend.connect().await;
     let chat = client.open(&world.folder("long-wait")).await;
     let call = json!({"command": "echo done-at-once", "network": false, "timeout_s": 900});
     let raw = scripted(&mut client, &world, &chat, &[format!("shell_exec {call}")]).await;
-    assert!(raw.contains("wait limit capped at 600 s"), "the cap was not named: {raw}");
+    assert!(raw.contains("wait limit capped at 30 s"), "the cap was not named: {raw}");
     assert!(!raw.contains("this waited"), "a command that finished at once was said to wait: {raw}");
     assert!(!raw.contains("must be an integer"), "{raw}");
+}
+
+/// In a chat a long wait asked for still returns after 30 s, with the command running on in the background.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_long_wait_asked_in_a_chat_returns_after_30_seconds_and_the_command_runs_on() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("long-check");
+    let chat = client.open(&folder).await;
+    let call = json!({"command": "sleep 40; touch finished.txt", "network": false, "timeout_s": 600});
+    let started = std::time::Instant::now();
+    let raw = scripted(&mut client, &world, &chat, &[format!("shell_exec {call}")]).await;
+    assert!(
+        started.elapsed() < Duration::from_secs(38),
+        "the call waited past 30 s: {:?}",
+        started.elapsed()
+    );
+    assert!(raw.contains("keeps going in the background"), "it was not handed over: {raw}");
+    assert!(!folder.join("finished.txt").exists(), "the command ended before the call returned");
+    tokio::time::sleep(Duration::from_secs(15)).await;
+    assert!(folder.join("finished.txt").exists(), "the command was stopped instead of running on");
+}
+
+/// The requests a turn sent after its script ran, and how many carried the still-running reminder.
+#[cfg(unix)]
+async fn reminders_after(client: &mut Client, world: &World, chat: &str, call: Value) -> usize {
+    client.send(chat, &format!("SCRIPT\nshell_exec {call}")).await;
+    loop {
+        let (_, frame) = client
+            .until(|frame| frame["method"] == "approval" || kind(frame, "turn.done"))
+            .await;
+        if frame["method"] != "approval" {
+            break;
+        }
+        let gate = json!({"gate_id": frame["params"]["gate_id"], "approve": true});
+        client.ask("approval.respond", Some(chat), gate).await;
+    }
+    std::iter::from_fn(|| world.provider.seen.try_recv().ok())
+        .filter(|sent| last_user(sent).contains("Still running in the background"))
+        .count()
+}
+
+/// A model that ends its turn while a command it waited on still runs is reminded once; one started
+/// in the background on purpose is not.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ending_a_turn_while_a_handed_over_command_runs_reminds_the_model_once() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("handed-over")).await;
+    let waited = json!({"command": "sleep 20", "network": false, "timeout_s": 1});
+    assert_eq!(reminders_after(&mut client, &world, &chat, waited).await, 1);
+
+    let other = client.open(&world.folder("on-purpose")).await;
+    let server = json!({"command": "sleep 20", "network": false, "background": true});
+    assert_eq!(reminders_after(&mut client, &world, &other, server).await, 0);
+}
+
+/// The model is told a chat wait is at most 30 s and that a command running past it is not stopped,
+/// and that one check on a task waits at most 300 s.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_model_is_told_the_wait_limits() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("limits")).await;
+    client.send(&chat, "Hi").await;
+    client.until(|frame| kind(frame, "turn.done")).await;
+    let sent: Vec<Value> = std::iter::from_fn(|| world.provider.seen.try_recv().ok()).collect();
+    let tools = sent[0]["tools"].as_array().unwrap();
+    let schema = |part: &str| {
+        tools
+            .iter()
+            .find(|tool| tool["function"]["name"].as_str().is_some_and(|name| name.contains(part)))
+            .map(|tool| tool["function"]["parameters"].clone())
+            .unwrap_or_else(|| panic!("no {part} tool: {tools:?}"))
+    };
+    let timeout = schema("exec")["properties"]["timeout_s"]["description"].to_string();
+    assert!(
+        timeout.contains("at most 30") && timeout.contains("not stopped") && timeout.contains("task.output"),
+        "the wait is not explained: {timeout}"
+    );
+    assert_eq!(schema("output")["properties"]["wait_s"]["maximum"], 300);
 }
 
 /// A process a command leaves running outlives it and is named, even when its shell still holds the
@@ -745,6 +831,23 @@ async fn a_chat_model_with_no_reply_limit_set_is_sent_the_default_cap_within_its
     let cap = last_sent(&world)["max_tokens"].as_u64().unwrap_or_else(|| panic!("no reply cap was sent"));
     // Less than the default by at least the prompt and a margin, more than a fixed share of the window.
     assert!(cap > 32_768 / 4 && cap <= 32_768 - 4_096, "the reply cap was not what the window has left: {cap}");
+}
+
+/// A chat model whose own reply limit the catalogue knows is sent that limit, not the fallback.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_model_is_sent_its_own_reply_limit_when_the_catalogue_knows_it() {
+    let world = World::new();
+    std::fs::create_dir_all(world.home()).unwrap();
+    let fetched = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let snapshot = json!({"schema_version": 4, "fetched_at_unix": fetched,
+        "entries": {"test-model": {"context": 128000, "output": 64000}}});
+    std::fs::write(world.home().join("models_dev_cache.json"), snapshot.to_string()).unwrap();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("own-limit")).await;
+    first_message(&mut client, &chat).await;
+    let sent = last_sent(&world);
+    assert_eq!(sent["max_tokens"], 64_000, "the model's own reply limit was not sent: {}", sent["max_tokens"]);
 }
 
 /// A command's result names it by its first line, so a long command is not sent back to the model twice.

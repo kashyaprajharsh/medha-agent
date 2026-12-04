@@ -459,7 +459,16 @@ struct EditorProcess {
 }
 impl EditorProcess {
     fn start(folder: &Path, home: &Path, provider: &Provider, env: &[(&str, &str)]) -> Self {
-        let mut editor = Self::launch(folder, home, provider, env);
+        Self::start_with(folder, home, provider, env, &[])
+    }
+    fn start_with(
+        folder: &Path,
+        home: &Path,
+        provider: &Provider,
+        env: &[(&str, &str)],
+        args: &[&str],
+    ) -> Self {
+        let mut editor = Self::launch_with(folder, home, provider, env, args);
         let hello = editor.rpc(
             "initialize",
             json!({"protocolVersion":1,"clientCapabilities":{}}),
@@ -473,8 +482,18 @@ impl EditorProcess {
         editor
     }
     fn launch(folder: &Path, home: &Path, provider: &Provider, env: &[(&str, &str)]) -> Self {
+        Self::launch_with(folder, home, provider, env, &[])
+    }
+    fn launch_with(
+        folder: &Path,
+        home: &Path,
+        provider: &Provider,
+        env: &[(&str, &str)],
+        args: &[&str],
+    ) -> Self {
         let mut child = medha(home, provider)
             .arg("--acp")
+            .args(args)
             .envs(env.iter().copied())
             .current_dir(folder)
             .stdin(Stdio::piped())
@@ -3623,7 +3642,7 @@ async fn a_command_that_prints_the_provider_key_never_shows_it_to_the_model() {
         .unwrap_or_default();
     // The key is in this test's own message and command; what is checked is
     // that the command's output does not carry it back a second way.
-    assert!(result.contains("key=[secret removed]"), "{result}");
+    assert!(result.contains("key=[secret hidden by Medha]"), "{result}");
     assert!(!result.contains(SECRET), "{result}");
     assert!(
         observed["params"]["payload"]["stdout"]
@@ -3631,6 +3650,101 @@ async fn a_command_that_prints_the_provider_key_never_shows_it_to_the_model() {
             .is_some_and(|out| out.contains(SECRET)),
         "the person's own record shows what the command printed: {observed}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn edits_through_a_hidden_secret_keep_its_value_and_never_write_the_mark() {
+    const KEY: &str = "sk-proj-abcdefghijklmnopqrstuvwx1234";
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("masked");
+    let env = folder.join(".env");
+    std::fs::write(&env, format!("API_KEY={KEY}\nDEBUG=true\n")).unwrap();
+    let chat = client.open(&folder).await;
+    let read = format!("read {}", json!({"path": ".env"}));
+    let kept = json!({"path": ".env", "old_string": "API_KEY=[secret hidden by Medha]\nDEBUG=true",
+        "new_string": "API_KEY=[secret hidden by Medha]\nDEBUG=false"});
+    let sent = scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[read.clone(), format!("edit {kept}")],
+    )
+    .await;
+    assert!(
+        sent.contains("API_KEY=[secret hidden by Medha]") && !sent.contains(KEY),
+        "{sent}"
+    );
+    assert!(
+        sent.contains(&format!(
+            "{}` in a result stands for a real secret",
+            kernel::redact::MARK
+        )),
+        "the model is told what the mark stands for: {sent}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&env).unwrap(),
+        format!("API_KEY={KEY}\nDEBUG=false\n"),
+        "{sent}"
+    );
+
+    let whole = json!({"path": ".env", "content": "API_KEY=[secret hidden by Medha]\nDEBUG=on\n"});
+    let sent = scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[read.clone(), format!("write {whole}")],
+    )
+    .await;
+    assert!(sent.contains("hidden secret"), "{sent}");
+    assert_eq!(
+        std::fs::read_to_string(&env).unwrap(),
+        format!("API_KEY={KEY}\nDEBUG=false\n")
+    );
+
+    let dropped = json!({"path": ".env", "old_string": "API_KEY=[secret hidden by Medha]",
+        "new_string": "API_KEY=<your-key>"});
+    scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[read, format!("edit {dropped}")],
+    )
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(&env).unwrap(),
+        "API_KEY=<your-key>\nDEBUG=false\n"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hugging_face_tokens_are_hidden_and_look_alikes_are_shown() {
+    let letters = "AbCdEfGhIjKlMnOpQrStUvWxYz".repeat(2);
+    let tokens = [
+        format!("hf_{}", &letters[..34]),
+        format!("api_org_{}", &letters[..34]),
+    ];
+    let shown = ["hf_tooShort", "api_org_settings"];
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("tokens");
+    let lines: Vec<String> = tokens
+        .iter()
+        .chain(&shown.map(str::to_owned))
+        .map(|value| format!("value {value}"))
+        .collect();
+    std::fs::write(folder.join("notes.txt"), lines.join("\n")).unwrap();
+    let chat = client.open(&folder).await;
+    let read = format!("read {}", json!({"path": "notes.txt"}));
+    let sent = scripted(&mut client, &world, &chat, &[read]).await;
+    for token in &tokens {
+        assert!(!sent.contains(token.as_str()), "{token} reached the model");
+    }
+    for look_alike in shown {
+        assert!(sent.contains(look_alike), "{look_alike} was hidden");
+    }
 }
 
 /// The same failing command runs four times and the fifth is not run; a search that finds nothing is never stopped.
@@ -4343,6 +4457,43 @@ fn offered(request: &Value) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// An editor run that nobody watches offers no questions and says so, yet its approvals are still asked;
+/// one without the flag is unchanged.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unattended_editor_run_asks_no_questions_but_still_asks_approvals() {
+    const ALONE: &str = "No one can answer questions during this run";
+    const ASK: &str = "Ask when a choice is consequential";
+    let world = World::new();
+    let folder = world.folder("w");
+    let mut watched = EditorProcess::start(&folder, &world.home(), &world.provider, &[]);
+    watched.ask("message.send", json!({"content": "hello"}));
+    let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
+    assert!(offered(&sent).contains(&"clarify".to_owned()), "{:?}", offered(&sent));
+    let system = sent["messages"][0]["content"].to_string();
+    assert!(system.contains(ASK) && !system.contains(ALONE), "{system}");
+    drop(watched);
+
+    let other = world.folder("u");
+    let mut alone =
+        EditorProcess::start_with(&other, &world.home(), &world.provider, &[], &["--unattended"]);
+    let call = json!({"command": "touch made.txt", "network": false});
+    alone.send(
+        "session/prompt",
+        json!({"sessionId": alone.session, "prompt": [{"type": "text", "text": format!("SCRIPT\nshell_exec {call}")}]}),
+    );
+    let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
+    assert!(!offered(&sent).contains(&"clarify".to_owned()), "{:?}", offered(&sent));
+    let system = sent["messages"][0]["content"].to_string();
+    assert!(system.contains(ALONE) && !system.contains(ASK), "{system}");
+    loop {
+        let frame = alone.frame();
+        if frame["method"] == "session/request_permission" {
+            break;
+        }
+        assert!(frame["id"] != 1, "the turn ended without asking the approval: {frame}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

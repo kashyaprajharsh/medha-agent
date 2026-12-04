@@ -11,7 +11,7 @@ pub(super) fn selected(settings: &SearchSettings) -> Result<Option<Selected>, St
         return Err(error.clone());
     }
     Ok(Some(match settings.provider {
-        SearchProvider::DuckDuckGo => return Ok(None),
+        SearchProvider::Keyless => return Ok(None),
         SearchProvider::Tavily => Selected::Tavily(
             settings
                 .tavily_key()

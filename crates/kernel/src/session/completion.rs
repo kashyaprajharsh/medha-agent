@@ -124,6 +124,33 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                 self.save_feedback(history, event, feedback).await?;
             }
         }
+        // A command whose wait ran out may hold the answer, so the model is asked once before it ends.
+        if finishing && !state.reminded_running {
+            let running: Vec<String> = self
+                .executor
+                .background_tasks()
+                .into_iter()
+                .filter(|task| task.running && task.handed_over)
+                .map(|task| {
+                    let command: String = task.command.chars().take(200).collect();
+                    format!("`{command}` (task {})", task.id)
+                })
+                .collect();
+            if !running.is_empty() {
+                state.reminded_running = true;
+                let note = format!(
+                    "Still running in the background: {}. If your answer depends on it, wait for it \
+                     with task.output; if not, stop it with task.control or say that it is still running.",
+                    running.join(", ")
+                );
+                let mut event = Event::user_input(cx.session, &note, TrustLabel::Tool);
+                event.payload["running_reminder"] = serde_json::json!(true);
+                self.save_feedback(history, event, note).await?;
+                cx.sink
+                    .notice("A command is still running. Asking the model whether it needs it…");
+                return Ok(ControlFlow::Continue(()));
+            }
+        }
         if finishing
             && self
                 .task_completion_hooks(

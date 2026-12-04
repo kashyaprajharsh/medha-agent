@@ -20,6 +20,8 @@ pub(crate) struct Replaced {
 pub(crate) enum Miss {
     NotFound,
     Ambiguous(usize),
+    /// The edit would write the secret mark where the file holds a hidden value.
+    Mark,
 }
 
 /// What the file holds where a missed `old_string` was probably meant, for the model to copy from.
@@ -36,6 +38,19 @@ pub(crate) fn replace(
     new: &str,
     replace_all: bool,
 ) -> Result<Replaced, Miss> {
+    let done = match plain(content, old, new, replace_all) {
+        Err(Miss::NotFound) if old.contains(kernel::redact::MARK) => {
+            crate::secret_marks::replace(content, old, new, replace_all, plain)
+        }
+        done => done,
+    }?;
+    if crate::secret_marks::written(content, &done.text) {
+        return Err(Miss::Mark);
+    }
+    Ok(done)
+}
+
+fn plain(content: &str, old: &str, new: &str, replace_all: bool) -> Result<Replaced, Miss> {
     match matched(content, old, new, replace_all) {
         Err(Miss::NotFound) => {}
         done => return done,

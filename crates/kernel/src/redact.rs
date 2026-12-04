@@ -8,7 +8,8 @@
 use regex::Regex;
 use std::{borrow::Cow, sync::LazyLock};
 
-const MARK: &str = "[secret removed]";
+/// What the model is shown in place of a secret; the secret itself stays where it was.
+pub const MARK: &str = "[secret hidden by Medha]";
 /// Shorter values are too likely to occur by chance to remove everywhere.
 const MIN_HELD: usize = 8;
 
@@ -102,6 +103,31 @@ pub(crate) fn outbound_preview(text: &str, file_values: &[String]) -> String {
     output
 }
 
+/// Where held values and `extra` occur in `text`, in order, the longer winning an overlap.
+pub(crate) fn spans(text: &str, extra: &[String]) -> Vec<std::ops::Range<usize>> {
+    let known = KNOWN
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut found: Vec<_> = known
+        .values
+        .iter()
+        .filter(|value| value.len() >= MIN_HELD)
+        .chain(extra.iter().filter(|value| !value.is_empty()))
+        .flat_map(|value| text.match_indices(value.as_str()))
+        .map(|(at, value)| at..at + value.len())
+        .collect();
+    found.sort_by_key(|span| (span.start, std::cmp::Reverse(span.end)));
+    let mut end = 0;
+    found.retain(|span| {
+        let free = span.start >= end;
+        if free {
+            end = span.end;
+        }
+        free
+    });
+    found
+}
+
 pub(crate) fn file_values(text: &str) -> Vec<String> {
     let mut values: Vec<_> = ISSUED
         .find_iter(text)
@@ -148,6 +174,7 @@ static ISSUED: LazyLock<Regex> = LazyLock::new(|| {
         r"|\bAKIA[0-9A-Z]{16}\b",
         r"|\bxox[baprs]-[A-Za-z0-9-]{10,}",
         r"|\bAIza[0-9A-Za-z_-]{35}",
+        r"|\b(?:hf|api_org)_[A-Za-z]{34}\b",
         r"|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
     ))
     .expect("issued key formats")

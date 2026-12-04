@@ -58,6 +58,8 @@ struct RunState {
     image_route_reported: bool,
     new_image_submission: bool,
     hook_continuations: u8,
+    /// The model was told, once, of a command still running when it went to end.
+    reminded_running: bool,
     refusals: crate::refusals::Refusals,
 }
 

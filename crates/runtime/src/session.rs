@@ -236,6 +236,7 @@ pub async fn start(
         *search_handle.lock().expect("search settings lock") =
             config::resolve_search_with(&cfg_guard, options.search_env.clone());
     }
+    let unattended = !surface.asker.available();
     if let Ok(mut slot) = registry.clarify_handle().lock() {
         *slot = Some(surface.asker);
     }
@@ -392,6 +393,7 @@ pub async fn start(
             memory_store: &memory_store,
             autonomy,
             verify_required,
+            unattended,
         },
     )
     .await?;

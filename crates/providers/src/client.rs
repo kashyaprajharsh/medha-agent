@@ -261,8 +261,8 @@ impl Provider for ProviderClient {
         let connection = self.connection.lock().unwrap();
         ModelLimits {
             max_input_tokens: None,
-            // The profile's cap is a per-request allowance, not the model's ceiling.
-            max_output_tokens: None,
+            // The profile's cap is a per-request allowance; the ceiling is the catalogue's.
+            max_output_tokens: crate::models_dev::output_limit(&connection.profile),
             max_combined_tokens: connection.profile.max_ctx.map(u64::from),
         }
     }

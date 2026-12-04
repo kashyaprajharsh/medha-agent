@@ -40,6 +40,20 @@ fn another_hosts_spelling_does_not_replace_a_makers_own_entry() {
     assert_eq!(entries["other/n"].context, Some(4000));
 }
 
+/// A model's longest reply is read from the catalogue; one it does not list stays unknown.
+#[test]
+fn the_longest_reply_a_model_can_write_is_read_from_the_catalogue() {
+    let raw = serde_json::from_value(serde_json::json!({
+        "maker":{"models":{
+            "long":{"limit":{"context":1000000,"output":384000}},
+            "short":{"limit":{"context":64000}}}},
+    }))
+    .unwrap();
+    let entries = flatten(raw);
+    assert_eq!(entries["maker/long"].output, Some(384000));
+    assert_eq!(entries["maker/short"].output, None);
+}
+
 /// The catalogue says, model by model, whether earlier thinking must be
 /// sent back and under which field. It is read as written there: a model
 /// marked only `true` names no field, and one not marked has none.
@@ -273,6 +287,7 @@ fn exact_identity_keeps_similar_and_unknown_deployments_unknown() {
         "qwen3-32b".to_string(),
         ModelMeta {
             context: Some(131_072),
+            output: None,
             input_per_mtok: None,
             output_per_mtok: None,
             cached_input_per_mtok: None,
@@ -286,6 +301,7 @@ fn exact_identity_keeps_similar_and_unknown_deployments_unknown() {
         "claude-opus-4".to_string(),
         ModelMeta {
             context: Some(200_000),
+            output: None,
             input_per_mtok: Some(15.0),
             output_per_mtok: Some(75.0),
             cached_input_per_mtok: None,
@@ -315,6 +331,7 @@ fn exact_identity_keeps_similar_and_unknown_deployments_unknown() {
 fn similar_and_unknown_provider_ids_never_borrow_prices_or_context() {
     let generic = ModelMeta {
         context: Some(8_192),
+        output: None,
         input_per_mtok: Some(1.0),
         output_per_mtok: Some(2.0),
         cached_input_per_mtok: None,
@@ -325,6 +342,7 @@ fn similar_and_unknown_provider_ids_never_borrow_prices_or_context() {
     };
     let specific = ModelMeta {
         context: Some(131_072),
+        output: None,
         input_per_mtok: Some(3.0),
         output_per_mtok: Some(4.0),
         cached_input_per_mtok: None,

@@ -129,7 +129,7 @@ fn captured_request_with(preset: &str, settings: &[(&str, &str)]) -> serde_json:
 fn full_and_minimal_wire_requests_obey_their_capabilities_and_budgets() {
     let full = captured_request("full");
     let minimal = captured_request("minimal");
-    for (request, count, max_bytes) in [(&full, 25, 45_000), (&minimal, 6, 14_720)] {
+    for (request, count, max_bytes) in [(&full, 25, 45_000), (&minimal, 6, 15_090)] {
         assert_eq!(request["tools"].as_array().unwrap().len(), count);
         let bytes = serde_json::to_vec(request).unwrap().len();
         assert!(

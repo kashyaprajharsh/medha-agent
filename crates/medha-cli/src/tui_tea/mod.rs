@@ -848,7 +848,7 @@ enum PickerKind {
     RemoveModel(String),
     /// `/search` step 1: pick the web-search backend. Rows are the entries of
     /// [`SEARCH_PROVIDERS`]; Tavily/Brave continue to a key, SearXNG to a URL,
-    /// DuckDuckGo finishes immediately.
+    /// keyless search finishes immediately.
     SearchProvider,
     /// `/mode`: pick the autonomy dial. Rows are [`AUTONOMY_MODES`]; choosing one
     /// sets it live for the session.
@@ -963,12 +963,12 @@ const AUTONOMY_MODES: &[(kernel::AutonomyLevel, &str)] = &[
     ),
 ];
 
-/// Providers offered by the `/search` picker, in display order. DuckDuckGo
+/// Providers offered by the `/search` picker, in display order. Keyless
 /// first: it needs no key and is the safe, always-available default.
 const SEARCH_PROVIDERS: &[(tools::SearchProvider, &str)] = &[
     (
-        tools::SearchProvider::DuckDuckGo,
-        "DuckDuckGo — keyless default",
+        tools::SearchProvider::Keyless,
+        "Keyless — Parallel, Exa, then DuckDuckGo (no key)",
     ),
     (
         tools::SearchProvider::Tavily,
@@ -1676,10 +1676,10 @@ struct SearchSetup {
 
 impl SearchSetup {
     fn new() -> Self {
-        // DuckDuckGo is a placeholder until the picker sets the real choice.
+        // Keyless is a placeholder until the picker sets the real choice.
         Self {
             editor: Editor::default(),
-            provider: tools::SearchProvider::DuckDuckGo,
+            provider: tools::SearchProvider::Keyless,
             step: SearchSetupStep::Provider,
         }
     }
@@ -1692,7 +1692,7 @@ impl SearchSetup {
             tools::SearchProvider::Searxng => {
                 "SearXNG instance base URL (for example https://searx.example.com):"
             }
-            tools::SearchProvider::DuckDuckGo => "",
+            tools::SearchProvider::Keyless => "",
         }
     }
 

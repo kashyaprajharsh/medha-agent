@@ -278,6 +278,30 @@ fn a_cache_from_an_earlier_version_still_knows_which_models_take_thinking_back()
     assert_eq!(data.fetched_at_unix, 0, "an earlier cache is refreshed");
 }
 
+/// A cache saved before Medha read a model's longest reply does not hide it
+/// for a week: the catalogue shipped with the app answers until it is refreshed.
+#[test]
+fn a_cache_from_an_earlier_version_still_knows_a_models_longest_reply() {
+    let shipped = Catalogue::new(None, String::new());
+    let (id, output) = {
+        let data = shipped.current.read().unwrap();
+        let mut known = data.entries.iter();
+        known
+            .find_map(|(id, meta)| Some((id.clone(), meta.output?)))
+            .expect("the shipped catalogue lost the output limit")
+    };
+
+    let temp = Temp::new();
+    let earlier = serde_json::json!({"schema_version":SCHEMA - 1,"fetched_at_unix":now(),
+        "entries":{id.clone():{"context":64000}}});
+    std::fs::write(temp.cache(), earlier.to_string()).unwrap();
+    let catalogue = Catalogue::new(Some(temp.cache()), String::new());
+    let data = catalogue.current.read().unwrap();
+    assert_eq!(data.entries[&id].context, Some(64000));
+    assert_eq!(data.entries[&id].output, Some(output));
+    assert_eq!(data.fetched_at_unix, 0, "an earlier cache is refreshed");
+}
+
 #[tokio::test]
 async fn an_unwritable_cache_does_not_prevent_an_in_memory_refresh() {
     let temp = Temp::new();

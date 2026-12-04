@@ -11,10 +11,11 @@ pub fn system_prompt(persona_override: Option<&str>) -> String {
 pub fn system_prompt_for_tools(
     persona_override: Option<&str>,
     tools: &std::collections::HashSet<String>,
+    unattended: bool,
 ) -> String {
     match persona_override {
         Some(persona) => persona.to_owned(),
-        None => crate::prompts::system_identity_for_tools(tools),
+        None => crate::prompts::system_identity_for_tools(tools, unattended),
     }
 }
 
@@ -105,7 +106,7 @@ mod tests {
             .map(String::from)
             .into_iter()
             .collect();
-        let brief = system_prompt_for_tools(None, &tools);
+        let brief = system_prompt_for_tools(None, &tools, false);
         for absent in [
             "`update_plan`",
             "`clarify`",

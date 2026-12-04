@@ -127,6 +127,16 @@ pub fn file_read(content: &str) {
     let _ = ACTIVE.try_with(|active| active.guard.file_read(content));
 }
 
+/// Where `text` holds a value the model is shown as [`crate::redact::MARK`].
+pub fn hidden(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut values = crate::redact::file_values(text);
+    let _ = ACTIVE.try_with(|active| {
+        let state = active.guard.state.lock().unwrap();
+        values.extend(state.file_secrets.values().iter().cloned());
+    });
+    crate::redact::spans(text, &values)
+}
+
 impl Guard {
     pub fn file_read(&self, content: &str) {
         let id: [u8; 32] = Sha256::digest(content.as_bytes()).into();
@@ -263,7 +273,7 @@ impl Guard {
         let mut output = std::borrow::Cow::Borrowed(text);
         for value in state.file_secrets.values() {
             if output.contains(value.as_str()) {
-                output = std::borrow::Cow::Owned(output.replace(value, "[secret removed]"));
+                output = std::borrow::Cow::Owned(output.replace(value, crate::redact::MARK));
             }
         }
         output

@@ -202,6 +202,9 @@ impl ModelCapabilities {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelMeta {
     pub context: Option<u32>,
+    /// The longest reply the model can write, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<u64>,
     /// USD per million input tokens (models.dev list price).
     pub input_per_mtok: Option<f64>,
     /// USD per million output tokens (models.dev list price).
@@ -303,6 +306,8 @@ impl ModelEntry {
 struct Limit {
     #[serde(default)]
     context: Option<u32>,
+    #[serde(default)]
+    output: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -413,7 +418,12 @@ fn flatten(providers: BTreeMap<String, Provider>) -> BTreeMap<String, ModelMeta>
                 ..ModelCapabilities::default()
             };
             let meta = ModelMeta {
-                context: model.limit.and_then(|l| l.context),
+                context: model.limit.as_ref().and_then(|l| l.context),
+                output: model
+                    .limit
+                    .as_ref()
+                    .and_then(|l| l.output)
+                    .filter(|v| *v > 0),
                 input_per_mtok: model.cost.as_ref().and_then(|c| c.input),
                 output_per_mtok: model.cost.as_ref().and_then(|c| c.output),
                 cached_input_per_mtok: model.cost.as_ref().and_then(|c| c.cache_read),
@@ -428,6 +438,7 @@ fn flatten(providers: BTreeMap<String, Provider>) -> BTreeMap<String, ModelMeta>
                     .and_then(|named| named.get("field")?.as_str().map(str::to_owned)),
             };
             if meta.context.is_some()
+                || meta.output.is_some()
                 || meta.input_per_mtok.is_some()
                 || meta.capabilities.is_some()
                 || meta.reasoning_efforts.is_some()
@@ -591,6 +602,13 @@ pub async fn profile_context_window(profile: &crate::ProviderProfile) -> Option<
     }
     let data = crate::catalogue::snapshot();
     profile_meta(profile, &data.entries).and_then(|meta| meta.context)
+}
+
+/// The longest reply this model can write, as the catalogue records it.
+/// Read from memory, never from the network.
+pub fn output_limit(profile: &crate::ProviderProfile) -> Option<u64> {
+    let data = crate::catalogue::snapshot();
+    profile_meta(profile, &data.entries)?.output
 }
 
 /// The request field this model must be sent its own earlier thinking under,

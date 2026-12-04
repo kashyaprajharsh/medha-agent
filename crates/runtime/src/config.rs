@@ -8,6 +8,8 @@ use std::path::PathBuf;
 #[path = "key_store.rs"]
 mod key_store;
 pub use key_store::move_keys;
+#[path = "keychain.rs"]
+mod keychain;
 #[path = "sealed.rs"]
 mod sealed;
 
@@ -640,7 +642,8 @@ fn validate_model_name(name: &str) -> Result<()> {
 }
 
 pub fn medha_home() -> Result<PathBuf> {
-    if let Some(h) = std::env::var_os("MEDHA_HOME") {
+    // Empty counts as unset, as everywhere else in Medha.
+    if let Some(h) = std::env::var_os("MEDHA_HOME").filter(|h| !h.is_empty()) {
         return Ok(PathBuf::from(h));
     }
     let home = dirs::home_dir().context("could not determine home directory")?;
@@ -1998,10 +2001,7 @@ fn file_load_key(base_url: &str) -> Option<String> {
 }
 
 fn keychain_load_key(base_url: &str) -> Option<String> {
-    keyring::Entry::new(KEYRING_SERVICE, base_url)
-        .ok()
-        .and_then(|e| e.get_password().ok())
-        .filter(|k| !k.is_empty())
+    keychain::get(base_url).ok().flatten()
 }
 
 /// Secrets are stored outside `config.toml`.
@@ -2014,14 +2014,11 @@ pub fn store_key(base_url: &str, key: &str) -> Result<()> {
     // Store and purge share one lock across both persistence layers.
     with_credentials_lock(|| {
         if prefer_keychain() {
-            let stored = keyring::Entry::new(KEYRING_SERVICE, base_url).and_then(|entry| {
-                let stored = entry.set_password(&key);
-                // An older, shorter copy left in the keychain must not win over the file.
-                if matches!(stored, Err(keyring::Error::TooLong(..))) {
-                    let _ = entry.delete_credential();
-                }
-                stored
-            });
+            let stored = keychain::set(base_url, &key);
+            // An older, shorter copy left in the keychain must not win over the file.
+            if matches!(stored, Err(keyring::Error::TooLong(..))) {
+                keychain::delete(base_url);
+            }
             match stored {
                 Ok(()) => Ok(()),
                 // Windows Credential Manager holds at most 1,280 characters.
@@ -2100,9 +2097,7 @@ pub(crate) fn purge_credential(cred_id: &str) -> Result<()> {
                 write_credentials_file(&path, &creds)?;
             }
         }
-        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, cred_id) {
-            let _ = entry.delete_credential();
-        }
+        keychain::delete(cred_id);
         Ok(())
     });
     if let Err(error) = &result {
@@ -2228,7 +2223,8 @@ pub fn load_key(base_url: &str) -> Option<String> {
     // Avoid caching secrets that another Medha process may remove.
     with_credentials_lock(|| {
         Ok(if prefer_keychain() {
-            keychain_load_key(base_url).or_else(|| file_load_key(base_url))
+            let adopted = keychain::get_and_adopt(base_url).ok().flatten();
+            adopted.or_else(|| file_load_key(base_url))
         } else {
             file_load_key(base_url).or_else(|| {
                 let legacy = keychain_load_key(base_url);
@@ -2257,9 +2253,9 @@ pub(crate) fn read_key(id: &str) -> Result<Option<String>> {
         if !prefer_keychain() {
             return Ok(filed.or_else(|| keychain_load_key(id)));
         }
-        match keyring::Entry::new(KEYRING_SERVICE, id).and_then(|entry| entry.get_password()) {
-            Ok(key) if !key.is_empty() => Ok(Some(key)),
-            Ok(_) | Err(keyring::Error::NoEntry) => Ok(filed),
+        match keychain::get_and_adopt(id) {
+            Ok(Some(key)) => Ok(Some(key)),
+            Ok(None) => Ok(filed),
             Err(_) if filed.is_some() => Ok(filed),
             Err(error) => Err(error).context("reading the OS keychain"),
         }

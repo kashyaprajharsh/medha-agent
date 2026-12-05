@@ -1460,20 +1460,37 @@ impl BgProc {
             limits.aggregate,
             false,
         )));
-        let gone = Arc::new(AtomicBool::new(false));
-        let mut followers = Vec::new();
-        for (path, stream) in output.into_iter().flat_map(|files| {
+        let is_ours = process_start(pid).as_deref() == Some(started);
+        let gone = Arc::new(AtomicBool::new(!is_ours));
+        let files = output.into_iter().flat_map(|files| {
             [
                 (files.stdout.clone(), CapturedStream::Stdout),
                 (files.stderr.clone(), CapturedStream::Stderr),
             ]
-        }) {
+        });
+        if !is_ours {
+            // Already ended: what it wrote is read now, so it is never listed as running.
+            for (path, stream) in files {
+                follow_output(path, capture.clone(), stream, gone.clone());
+            }
+            return Self {
+                pid: None,
+                capture,
+                done_rx: tokio::sync::watch::channel(true).1,
+                code: Arc::new(Mutex::new(None)),
+                net_flag: None,
+                owned_cancel: None,
+                terminal: None,
+                released: AtomicBool::new(false),
+            };
+        }
+        let mut followers = Vec::new();
+        for (path, stream) in files {
             let (capture, gone) = (capture.clone(), gone.clone());
             followers.push(std::thread::spawn(move || {
                 follow_output(path, capture, stream, gone);
             }));
         }
-        let is_ours = process_start(pid).as_deref() == Some(started);
         let (done_tx, done_rx) = tokio::sync::watch::channel(false);
         let started = started.to_owned();
         std::thread::spawn(move || {
@@ -2848,23 +2865,6 @@ pub fn users_own_folder(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Each path a command's output names inside the private home's user folders, beside the user's own folder it stood for.
-pub fn private_user_folders_in(output: &str) -> Vec<(PathBuf, PathBuf)> {
-    let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for token in output.lines().flat_map(absolute_path_tokens) {
-        if let Some(real) = users_own_folder(&token)
-            && !found.iter().any(|(named, _)| *named == token)
-        {
-            found.push((token, real));
-        }
-    }
-    found
-}
-
-/// The same home the permissions crate protects; Windows sets no `HOME`, so it comes from the user profile.
-fn home_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|path| path.canonicalize().unwrap_or(path))
-}
 /// Each `~/Desktop`-style folder a command names, beside the user's own folder it stands for; for errors that name no path.
 pub fn private_user_folders_in_command(command: &str) -> Vec<(PathBuf, PathBuf)> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -2902,6 +2902,23 @@ pub fn private_user_folders_in_command(command: &str) -> Vec<(PathBuf, PathBuf)>
     }
 }
 
+/// Each path a command's output names inside the private home's user folders, beside the user's own folder it stood for.
+pub fn private_user_folders_in(output: &str) -> Vec<(PathBuf, PathBuf)> {
+    let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for token in output.lines().flat_map(absolute_path_tokens) {
+        if let Some(real) = users_own_folder(&token)
+            && !found.iter().any(|(named, _)| *named == token)
+        {
+            found.push((token, real));
+        }
+    }
+    found
+}
+
+/// The same home the permissions crate protects; Windows sets no `HOME`, so it comes from the user profile.
+fn home_dir() -> Option<PathBuf> {
+    dirs::home_dir().map(|path| path.canonicalize().unwrap_or(path))
+}
 
 /// Medha's own state: `~/.medha`, and the folder `MEDHA_HOME` names when it is set.
 fn state_dirs() -> Vec<PathBuf> {
@@ -4699,6 +4716,15 @@ mod ssh_selection_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_found_already_ended_is_never_listed_as_running() {
+        let mut ended = std::process::Command::new("true").spawn().unwrap();
+        ended.wait().unwrap();
+        let found = BgProc::found_again(ended.id(), "an earlier start", None);
+        assert!(!found.is_running());
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

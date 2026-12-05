@@ -1,5 +1,7 @@
 //! Keys in the keychain share one entry per Medha home; keys an earlier version saved one per
 //! entry move into `~/.medha`'s, and no other home can reach them.
+// Windows keeps one entry per key, and its home folder does not follow the `HOME` set here.
+#![cfg(not(windows))]
 
 use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
 use runtime::config::{self, Config};

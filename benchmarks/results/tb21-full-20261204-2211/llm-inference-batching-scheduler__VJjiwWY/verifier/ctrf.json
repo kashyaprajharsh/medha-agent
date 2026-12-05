@@ -1,0 +1,77 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 6,
+            "passed": 5,
+            "failed": 1,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1796406437.2912772,
+            "stop": 1796406437.4073343
+        },
+        "tests": [
+            {
+                "name": "test_outputs.py::test_output_files_exist",
+                "status": "passed",
+                "duration": 0.0006775139999604107,
+                "start": 1796406437.3297083,
+                "stop": 1796406437.3305805,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_input_data_integrity",
+                "status": "passed",
+                "duration": 0.0008614230000034695,
+                "start": 1796406437.3307753,
+                "stop": 1796406437.3317864,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_generate_and_schema",
+                "status": "passed",
+                "duration": 0.009334295000030579,
+                "start": 1796406437.3319778,
+                "stop": 1796406437.341461,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_solution_shape_feasibility_and_batch_consistency",
+                "status": "passed",
+                "duration": 0.009557783000047948,
+                "start": 1796406437.3416471,
+                "stop": 1796406437.351371,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_solution_coverage_no_duplicates",
+                "status": "passed",
+                "duration": 0.008393435000016325,
+                "start": 1796406437.3515725,
+                "stop": 1796406437.3601153,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_performance_thresholds",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.020232966999969904,
+                "start": 1796406437.360661,
+                "stop": 1796406437.4071136,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "def test_performance_thresholds() -> None:\n        \"\"\"Test solution meets performance thresholds described in task.yaml.\n    \n        **Performance Thresholds:**\n        - Bucket 1: cost \u2264 3.0e11, pad_ratio \u2264 0.055, p95_latency \u2264 2.1e6 ms,\n          sequential_timecost \u2264 2.7e8 ms\n        - Bucket 2: cost \u2264 4.8e10, pad_ratio \u2264 0.15, p95_latency \u2264 2.1e5 ms,\n          sequential_timecost \u2264 3.2e7 ms\n    \n        **Optimization Verification:**\n        - Global shape constraint: \u2264 8 unique shapes across all buckets\n    \n        \"\"\"\n    \n        req1_path = \"/app/task_file/input_data/requests_bucket_1.jsonl\"\n        plan1_path = \"/app/task_file/output_data/plan_b1.jsonl\"\n        m_b1 = _plan_metrics(req1_path, plan1_path)\n    \n        req2_path = \"/app/task_file/input_data/requests_bucket_2.jsonl\"\n        plan2_path = \"/app/task_file/output_data/plan_b2.jsonl\"\n        m_b2 = _plan_metrics(req2_path, plan2_path)\n    \n        # Validate against tight absolute performance thresholds\n        # Bucket 1\n        assert m_b1[\"cost\"] <= 3.0e11, f\"bucket1 cost {m_b1['cost']} > 3.0e11\"\n        pad_msg = f\"bucket1 pad_ratio {m_b1['pad_ratio']} > 0.055\"\n        assert m_b1[\"pad_ratio\"] <= 0.055, pad_msg\n        lat_msg = f\"bucket1 p95 {m_b1['p95_latency_ms']} > 2.1e6\"\n        assert m_b1[\"p95_latency_ms\"] <= 2.1e6, lat_msg\n        seq_msg = f\"bucket1 sequential_timecost {m_b1['sequential_timecost']} > 2.7e8\"\n        assert m_b1[\"sequential_timecost\"] <= 2.7e8, seq_msg\n    \n        # Bucket 2\n        assert m_b2[\"cost\"] <= 4.8e10, f\"bucket2 cost {m_b2['cost']} > 4.8e10\"\n        pad2_msg = f\"bucket2 pad_ratio {m_b2['pad_ratio']} > 0.15\"\n        assert m_b2[\"pad_ratio\"] <= 0.15, pad2_msg\n        lat2_msg = f\"bucket2 p95 {m_b2['p95_latency_ms']} > 2.1e5\"\n        assert m_b2[\"p95_latency_ms\"] <= 2.1e5, lat2_msg\n        seq2_msg = f\"bucket2 sequential_timecost {m_b2['sequential_timecost']} > 3.2e7\"\n        assert m_b2[\"sequential_timecost\"] <= 3.2e7, seq2_msg\n    \n        # Enforce joint shape cap across both plans: at most 8 unique shapes total\n        sol_b1 = _load_plan(\"plan_b1.jsonl\")\n        sol_b2 = _load_plan(\"plan_b2.jsonl\")\n    \n        def _extract_shapes(plan: list[dict]) -> set[tuple[int, int, int]]:\n            \"\"\"Extract unique shapes from a batching plan.\n    \n            Args:\n                plan: List of plan entries with shape information\n    \n            Returns:\n                Set of unique (seq_align, heads_align, hidden_align) tuples\n            \"\"\"\n            shapes = set()\n            for p in plan:\n                sh = p.get(\"shape\", {})\n                if isinstance(sh, dict) and sh:\n                    shape_tuple = (\n                        int(sh[\"seq_align\"]),\n                        int(sh[\"heads_align\"]),\n                        int(sh[\"hidden_align\"]),\n                    )\n                    shapes.add(shape_tuple)\n            return shapes\n    \n        unique_shapes_combined = _extract_shapes(sol_b1) | _extract_shapes(sol_b2)\n        cap_msg = f\"combined unique shapes {len(unique_shapes_combined)} exceed cap 8\"\n>       assert len(unique_shapes_combined) <= 8, cap_msg\nE       AssertionError: combined unique shapes 13 exceed cap 8\nE       assert 13 <= 8\nE        +  where 13 = len({(64, 32, 4096), (128, 32, 4096), (192, 32, 4096), (256, 32, 4096), (320, 32, 4096), (384, 32, 4096), ...})\n\n/tests/test_outputs.py:366: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            }
+        ]
+    }
+}

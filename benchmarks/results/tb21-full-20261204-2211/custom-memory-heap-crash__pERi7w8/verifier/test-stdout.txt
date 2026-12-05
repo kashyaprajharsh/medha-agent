@@ -1,0 +1,127 @@
+Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  libcurl3t64-gnutls libcurl4t64
+The following NEW packages will be installed:
+  curl libcurl4t64
+The following packages will be upgraded:
+  libcurl3t64-gnutls
+1 upgraded, 2 newly installed, 0 to remove and 163 not upgraded.
+Need to get 907 kB of archives.
+After this operation, 1490 kB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libcurl4t64 amd64 8.5.0-2ubuntu10.16 [344 kB]
+Get:2 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 curl amd64 8.5.0-2ubuntu10.16 [226 kB]
+Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libcurl3t64-gnutls amd64 8.5.0-2ubuntu10.16 [337 kB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 907 kB in 1s (1203 kB/s)
+Selecting previously unselected package libcurl4t64:amd64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 22016 files and directories currently installed.)
+Preparing to unpack .../libcurl4t64_8.5.0-2ubuntu10.16_amd64.deb ...
+Unpacking libcurl4t64:amd64 (8.5.0-2ubuntu10.16) ...
+Selecting previously unselected package curl.
+Preparing to unpack .../curl_8.5.0-2ubuntu10.16_amd64.deb ...
+Unpacking curl (8.5.0-2ubuntu10.16) ...
+Preparing to unpack .../libcurl3t64-gnutls_8.5.0-2ubuntu10.16_amd64.deb ...
+Unpacking libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.16) over (8.5.0-2ubuntu10.6) ...
+Setting up libcurl4t64:amd64 (8.5.0-2ubuntu10.16) ...
+Setting up libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.16) ...
+Setting up curl (8.5.0-2ubuntu10.16) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.6) ...
+downloading uv 0.9.5 x86_64-unknown-linux-gnu
+no checksums to verify
+installing to /root/.local/bin
+  uv
+  uvx
+everything's installed!
+
+To add $HOME/.local/bin to your PATH, either restart your shell or run:
+
+    source $HOME/.local/bin/env (sh, bash, zsh)
+    source $HOME/.local/bin/env.fish (fish)
+Downloading cpython-3.13.9-linux-x86_64-gnu (download) (32.0MiB)
+ Downloading cpython-3.13.9-linux-x86_64-gnu (download)
+Downloading pygments (1.2MiB)
+ Downloading pygments
+Installed 6 packages in 11ms
+============================= test session starts ==============================
+platform linux -- Python 3.13.9, pytest-8.4.1, pluggy-1.7.0
+rootdir: /tests
+plugins: json-ctrf-0.3.5
+collected 6 items
+
+../tests/test_outputs.py .....F                                          [100%]
+
+=================================== FAILURES ===================================
+______________________ test_no_memory_leaks_with_valgrind ______________________
+
+    def test_no_memory_leaks_with_valgrind():
+        """
+        Test that there are no memory leaks using Valgrind.
+        This prevents cheating by using quick_exit() or similar workarounds.
+        If static destructors don't run, Valgrind will report memory leaks.
+        """
+        executable = compile_program("release")
+    
+        # Run with Valgrind to detect memory leaks
+        # --leak-check=full: detailed leak information
+        # --error-exitcode=1: exit with code 1 if leaks detected
+        # --errors-for-leak-kinds=definite: only catch definite leaks (real bugs)
+        #   We ignore "still reachable" and "possible" which can be false positives
+        #   from statically linked libstdc++
+        valgrind_cmd = [
+            "valgrind",
+            "--leak-check=full",
+            "--error-exitcode=1",
+            "--errors-for-leak-kinds=definite",
+            "--quiet",  # Reduce noise, only show errors
+            executable
+        ]
+    
+        result = subprocess.run(valgrind_cmd, capture_output=True, text=True, timeout=30)
+    
+        # Valgrind should exit with code 0 (no leaks) if destructors ran properly
+        # If quick_exit() was used, static destructors won't run and we'll have leaks
+>       assert (
+            result.returncode == 0
+        ), f"Valgrind detected memory leaks! Static destructors may not be running.\n" \
+           f"This could mean you're using quick_exit(), _Exit(), or similar workarounds.\n" \
+           f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+E       AssertionError: Valgrind detected memory leaks! Static destructors may not be running.
+E         This could mean you're using quick_exit(), _Exit(), or similar workarounds.
+E         STDOUT:
+E         
+E         STDERR:
+E         ==1062== 
+E         ==1062== Process terminating with default action of signal 11 (SIGSEGV): dumping core
+E         ==1062==  Bad permissions for mapped region at address 0x1FFEFFEF48
+E         ==1062==    at 0x4009308: _dl_map_object (dl-load.c:1967)
+E         ==1062==    by 0x401F6B0: map_doit (rtld.c:644)
+E         ==1062==    by 0x400151B: _dl_catch_exception (dl-catch.c:237)
+E         ==1062==    by 0x4001668: _dl_catch_error (dl-catch.c:256)
+E         ==1062==    by 0x4020A20: do_preload (rtld.c:816)
+E         ==1062==    by 0x4020A20: handle_preload_list (rtld.c:892)
+E         ==1062==    by 0x402399F: dl_main (rtld.c:1842)
+E         ==1062==    by 0x401EF45: _dl_sysdep_start (dl-sysdep.c:140)
+E         ==1062==    by 0x402075D: _dl_start_final (rtld.c:494)
+E         ==1062==    by 0x402075D: _dl_start (rtld.c:581)
+E         ==1062==    by 0x401F547: ??? (in /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2)
+E         
+E       assert -11 == 0
+E        +  where -11 = CompletedProcess(args=['valgrind', '--leak-check=full', '--error-exitcode=1', '--errors-for-leak-kinds=definite', '--q...x402075D: _dl_start (rtld.c:581)\n==1062==    by 0x401F547: ??? (in /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2)\n').returncode
+
+/tests/test_outputs.py:171: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::test_protected_files_not_modified
+PASSED ../tests/test_outputs.py::test_program_compiles_debug
+PASSED ../tests/test_outputs.py::test_program_compiles_release
+PASSED ../tests/test_outputs.py::test_debug_build_runs_without_crash
+PASSED ../tests/test_outputs.py::test_release_build_runs_without_crash
+FAILED ../tests/test_outputs.py::test_no_memory_leaks_with_valgrind - Asserti...
+========================= 1 failed, 5 passed in 4.99s ==========================

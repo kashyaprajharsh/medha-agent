@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="572" viewBox="0 0 860 572" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Time per task">
+<defs><linearGradient id="gold-time" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#a2692a"/><stop offset="1" stop-color="#d29a45"/></linearGradient></defs>
+<rect x="0.5" y="0.5" width="859" height="571" rx="16" fill="#ffffff" stroke="#e4e7eb"/>
+<text x="32" y="44" font-size="11" font-weight="600" letter-spacing="1.4" fill="#9a6324">TERMINAL-BENCH 2.1</text>
+<text x="32" y="76" font-size="26" font-weight="700" letter-spacing="-0.4" fill="#111827">Time per task</text>
+<text x="32" y="102" font-size="14" fill="#4b5563">Average time per attempt, the same 10 harnesses. Lower is better.</text>
+<text x="828" y="76" font-size="36" font-weight="700" letter-spacing="-0.8" text-anchor="end" style="font-variant-numeric: tabular-nums" fill="#111827">463 s</text>
+<text x="828" y="102" font-size="13" font-weight="600" text-anchor="end" fill="#9a6324">Fastest of 21 harnesses</text>
+<path d="M172.0,132.0 H760.0 A4,4 0 0 1 764.0,136.0 V148.0 A4,4 0 0 1 760.0,152.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,132.0 H510.5 A4,4 0 0 1 514.5,136.0 V148.0 A4,4 0 0 1 510.5,152.0 H172.0 Z" fill="url(#gold-time)"/>
+<text x="158" y="147.0" font-size="14" font-weight="700" text-anchor="end" fill="#111827">Medha</text>
+<text x="774" y="147.0" font-size="14" font-weight="700" style="font-variant-numeric: tabular-nums" fill="#111827">463 s</text>
+<path d="M172.0,166.0 H760.0 A4,4 0 0 1 764.0,170.0 V182.0 A4,4 0 0 1 760.0,186.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,166.0 H524.0 A4,4 0 0 1 528.0,170.0 V182.0 A4,4 0 0 1 524.0,186.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="181.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">cline</text>
+<text x="774" y="181.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">481 s</text>
+<path d="M172.0,200.0 H760.0 A4,4 0 0 1 764.0,204.0 V216.0 A4,4 0 0 1 760.0,220.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,200.0 H547.3 A4,4 0 0 1 551.3,204.0 V216.0 A4,4 0 0 1 547.3,220.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="215.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">copilot-cli</text>
+<text x="774" y="215.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">513 s</text>
+<path d="M172.0,234.0 H760.0 A4,4 0 0 1 764.0,238.0 V250.0 A4,4 0 0 1 760.0,254.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,234.0 H557.3 A4,4 0 0 1 561.3,238.0 V250.0 A4,4 0 0 1 557.3,254.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="249.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">openhands-sdk</text>
+<text x="774" y="249.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">526 s</text>
+<path d="M172.0,268.0 H760.0 A4,4 0 0 1 764.0,272.0 V284.0 A4,4 0 0 1 760.0,288.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,268.0 H558.0 A4,4 0 0 1 562.0,272.0 V284.0 A4,4 0 0 1 558.0,288.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="283.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">codex</text>
+<text x="774" y="283.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">527 s</text>
+<path d="M172.0,302.0 H760.0 A4,4 0 0 1 764.0,306.0 V318.0 A4,4 0 0 1 760.0,322.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,302.0 H560.8 A4,4 0 0 1 564.8,306.0 V318.0 A4,4 0 0 1 560.8,322.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="317.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">antigravity</text>
+<text x="774" y="317.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">531 s</text>
+<path d="M172.0,336.0 H760.0 A4,4 0 0 1 764.0,340.0 V352.0 A4,4 0 0 1 760.0,356.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,336.0 H574.9 A4,4 0 0 1 578.9,340.0 V352.0 A4,4 0 0 1 574.9,356.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="351.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">kimi-code</text>
+<text x="774" y="351.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">550 s</text>
+<path d="M172.0,370.0 H760.0 A4,4 0 0 1 764.0,374.0 V386.0 A4,4 0 0 1 760.0,390.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,370.0 H631.4 A4,4 0 0 1 635.4,374.0 V386.0 A4,4 0 0 1 631.4,390.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="385.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">grok-build</text>
+<text x="774" y="385.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">626 s</text>
+<path d="M172.0,404.0 H760.0 A4,4 0 0 1 764.0,408.0 V420.0 A4,4 0 0 1 760.0,424.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,404.0 H656.0 A4,4 0 0 1 660.0,408.0 V420.0 A4,4 0 0 1 656.0,424.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="419.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">fx</text>
+<text x="774" y="419.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">660 s</text>
+<path d="M172.0,438.0 H760.0 A4,4 0 0 1 764.0,442.0 V454.0 A4,4 0 0 1 760.0,458.0 H172.0 Z" fill="#f3f4f6"/>
+<path d="M172.0,438.0 H724.8 A4,4 0 0 1 728.8,442.0 V454.0 A4,4 0 0 1 724.8,458.0 H172.0 Z" fill="#c9ced6"/>
+<text x="158" y="453.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">claude-code</text>
+<text x="774" y="453.0" font-size="14" font-weight="500" style="font-variant-numeric: tabular-nums" fill="#4b5563">752 s</text>
+<text x="172.0" y="480" font-size="11" text-anchor="middle" style="font-variant-numeric: tabular-nums" fill="#8b95a1">0 s</text>
+<text x="320.0" y="480" font-size="11" text-anchor="middle" style="font-variant-numeric: tabular-nums" fill="#8b95a1">200 s</text>
+<text x="468.0" y="480" font-size="11" text-anchor="middle" style="font-variant-numeric: tabular-nums" fill="#8b95a1">400 s</text>
+<text x="616.0" y="480" font-size="11" text-anchor="middle" style="font-variant-numeric: tabular-nums" fill="#8b95a1">600 s</text>
+<text x="764.0" y="480" font-size="11" text-anchor="middle" style="font-variant-numeric: tabular-nums" fill="#8b95a1">800 s</text>
+<line x1="32" y1="502" x2="828" y2="502" stroke="#eceef1"/>
+<text x="32" y="526" font-size="12" fill="#8b95a1">DeepSeek-V4.1-Flash · reasoning effort high · 87 tasks × 3 attempts · scored by the Harness Leaderboard&#x27;s rules</text>
+<text x="32" y="544" font-size="12" fill="#8b95a1">Medha&#x27;s model ran on Sarvam&#x27;s servers, the others&#x27; on the leaderboard&#x27;s providers.</text>
+</svg>

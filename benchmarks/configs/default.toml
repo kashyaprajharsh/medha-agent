@@ -1,0 +1,23 @@
+schema_version = 1
+suites_file = "suites.toml"
+
+[model]
+# Resolve the exact selected profile using Medha's own Rust configuration code.
+# Works with an existing ChatGPT sign-in, saved API credential or local endpoint.
+# No OpenAI/Anthropic API key or hardcoded model is required by this profile.
+source = "medha-default"
+effort = "high"
+
+[run]
+attempts = 3
+concurrency = 1
+
+[medha]
+binary = "dist/linux-amd64/medha"
+auth_helper = "dist/host/medha-bench-auth"
+max_turns = 250
+max_tokens = 2000000
+# benchmark: ACP selects Allow once on offered permission requests, inside the
+# outer task container. Hard policy denials remain enforced by Medha.
+# deny: same ACP interface, but every permission request is cancelled.
+approval_mode = "benchmark"

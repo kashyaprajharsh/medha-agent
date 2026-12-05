@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "medha-bench-auth"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+runtime = { path = "../../crates/runtime" }
+providers = { path = "../../crates/providers" }
+anyhow = "1"
+serde_json = "1"
+toml = "0.8"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

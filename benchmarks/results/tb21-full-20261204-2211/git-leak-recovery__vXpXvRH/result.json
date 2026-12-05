@@ -1,0 +1,179 @@
+{
+    "id": "04ab6dab-1c4d-4246-9e15-1b3195f4132a",
+    "task_name": "terminal-bench/git-leak-recovery",
+    "trial_name": "git-leak-recovery__vXpXvRH",
+    "trial_uri": "benchmarks/jobs/tb21-full-20261204-2211/git-leak-recovery__vXpXvRH",
+    "task_id": {
+        "path": "benchmarks/vendor/terminal-bench-2-1/tasks/git-leak-recovery"
+    },
+    "source": "tasks",
+    "task_checksum": "285cc112a989ee2d0aee8db362c34d82340d6f4797488be88a42fd785cfea346",
+    "config": {
+        "task": {
+            "path": "benchmarks/vendor/terminal-bench-2-1/tasks/git-leak-recovery",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": "tasks"
+        },
+        "trial_name": "git-leak-recovery__vXpXvRH",
+        "trials_dir": "benchmarks/jobs/tb21-full-20261204-2211",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "medha_bench.adapter:MedhaAgent",
+            "model_name": "sarvam/deepseekv4.1-flash",
+            "base_url": "https://api.sarvam.ai/v2",
+            "model_api_key_name": "SARVAM_API_KEY",
+            "model_api_format": "openai_chat_completions",
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "binary": "benchmarks/dist/linux-amd64/medha",
+                "protocol": "open-ai-chat",
+                "reasoning_effort": "high",
+                "commit_changes": false,
+                "tools_preset": "full",
+                "autonomy": "normal",
+                "approval_mode": "benchmark",
+                "binary_sha256": "cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab",
+                "max_context_tokens": 1048576,
+                "max_output_tokens": 393216,
+                "binary_volume": "/medha-bench"
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "modal",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {
+                "volumes": {
+                    "/medha-bench": "medha-bench"
+                }
+            },
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "37d3c585-7dc3-4938-b8ad-8005ef92425e",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "medha",
+        "version": "medha 0.1.13",
+        "model_info": {
+            "name": "deepseekv4.1-flash",
+            "provider": "sarvam"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 82366,
+        "n_cache_tokens": 77568,
+        "n_output_tokens": 2372,
+        "cost_usd": null,
+        "model_usage": {
+            "deepseekv4.1-flash": {
+                "n_input_tokens": 82366,
+                "n_cache_tokens": 77568,
+                "n_output_tokens": 2372,
+                "cost_usd": null
+            }
+        },
+        "rollout_details": null,
+        "metadata": {
+            "medha_bench": {
+                "schema_version": 1,
+                "usage": {
+                    "scope": "all_requests_to_configured_endpoint",
+                    "requests": 7,
+                    "known_requests": 7,
+                    "complete": true,
+                    "input_tokens": 82366,
+                    "output_tokens": 2372,
+                    "observed_input_tokens": 82366,
+                    "observed_output_tokens": 2372,
+                    "cached_input_tokens": 77568,
+                    "models": [
+                        "deepseekv4.1-flash"
+                    ],
+                    "model_s": 19.48450541496277,
+                    "model_s_at_reference": 33.48395061728395,
+                    "reference": {
+                        "provider": "deepinfra",
+                        "tok_s": 81.0,
+                        "ttfb_s": 0.6
+                    },
+                    "efforts": [
+                        "high"
+                    ]
+                },
+                "agent_elapsed_s": 20.458997488999998,
+                "exit_code": 0,
+                "instrumentation": "loopback_http_usage_meter",
+                "approval_mode": "benchmark"
+            },
+            "binary_sha256": "cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab"
+        }
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-04T18:27:24.455102Z",
+    "finished_at": "2026-12-04T18:28:45.434250Z",
+    "environment_setup": {
+        "started_at": "2026-12-04T18:27:24.458538Z",
+        "finished_at": "2026-12-04T18:27:27.610096Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-04T18:27:27.610135Z",
+        "finished_at": "2026-12-04T18:27:52.612833Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-04T18:27:52.612976Z",
+        "finished_at": "2026-12-04T18:28:20.506610Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-04T18:28:30.485347Z",
+        "finished_at": "2026-12-04T18:28:44.873948Z"
+    },
+    "step_results": null
+}

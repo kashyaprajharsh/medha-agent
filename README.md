@@ -32,6 +32,44 @@ workflows, and code, in a desktop app or your terminal.*
 
 ---
 
+## Benchmark: Terminal-Bench 2.1
+
+**78.5%, the top score of 21 harnesses** on [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
+with the same model (DeepSeek-V4.1-Flash, reasoning effort high), scored by the rules of the
+[Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard): 87 tasks, three attempts
+each. Medha also finishes a task fastest on average and solves the most tasks at least once in three (90.8%).
+The margin over the next three (78.2%) is within noise, so Medha ties for first.
+
+<img src="docs/assets/benchmarks/score.svg" alt="Tasks solved on Terminal-Bench 2.1 with DeepSeek-V4.1-Flash at high effort, top 10 of 21 harnesses: Medha 78.5%, copilot-cli, grok-build and kimi-code 78.2%, openhands-sdk 77.4%, cline 76.6%, claude-code and codex 76.2%, antigravity 75.5%, fx 74.7%" width="860">
+
+<img src="docs/assets/benchmarks/time.svg" alt="Average time per task for the same 10 harnesses: Medha 463 s, cline 481 s, copilot-cli 513 s, up to claude-code 752 s" width="860">
+
+| Harness | Tasks solved | Time per task | Tokens per task | Cache hit |
+|---|---|---|---|---|
+| **Medha** | **78.5%** | **463 s** | 2.23M | 96.8% |
+| copilot-cli | 78.2% | 513 s | 1.54M | 97.5% |
+| grok-build | 78.2% | 626 s | 1.80M | 97.1% |
+| kimi-code | 78.2% | 550 s | 1.98M | 97.2% |
+| openhands-sdk | 77.4% | 526 s | 1.61M | 97.9% |
+| cline | 76.6% | 481 s | 1.69M | 97.3% |
+| claude-code | 76.2% | 752 s | 1.49M | 95.3% |
+| codex | 76.2% | 527 s | 1.33M | 98.2% |
+| antigravity | 75.5% | 531 s | 2.30M | 98.2% |
+| fx | 74.7% | 660 s | 2.12M | 97.0% |
+
+Tokens are input plus output; cache hit is the share of input the provider served from its cache. Medha's
+token count comes from how this run was set up: it gave the model its full 1M-token window, so Medha never
+trimmed its context (it starts at about 393k, and no trial got that far), and it ran with all 24 tools rather
+than its six-tool Core set. Medha's typical trial used a mid-table number of tokens; a few long ones raised the
+average. [The breakdown](benchmarks/README.md#time-and-tokens).
+
+Other harnesses' numbers are the leaderboard's own published trials. Medha's model ran on Sarvam's servers and
+theirs on the leaderboard's providers, so time also compares servers. Eleven of Medha's passes counted as fails
+because the agent found the task's answer online, as the leaderboard counts them for every harness. Every table,
+the method and how to rerun it: **[benchmarks/README.md](benchmarks/README.md)**.
+
+---
+
 Most agents ask you to trust the model. MEDHA doesn't.
 
 Every action a model proposes runs **validate → police → approve when required → execute → observe**. When configured, a deterministic verifier follows turns containing local-effect tools. Unregistered tools are denied. Shell commands are read with a real bash grammar and run inside native OS isolation where available: work inside your folder runs, anything outside it asks, a command no approval makes safe (deleting your home folder, `sudo`, formatting a disk) is refused, and a command that writes is backed up first so you can undo it. If native confinement is unavailable, Linux refuses command execution; macOS can fall back to host execution, and Windows runs without an OS sandbox. The command reader and approval gate still apply to host execution. Nothing the model *says* causes an effect; only an authorized tool intent does, and every intent, decision and result lands in an append-only, hash-chained event log you can rewind, audit or fork.

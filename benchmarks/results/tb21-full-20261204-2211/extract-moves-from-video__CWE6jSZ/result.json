@@ -1,0 +1,144 @@
+{
+    "id": "e5b844e9-270e-43fd-9e23-552e234e20e4",
+    "task_name": "terminal-bench/extract-moves-from-video",
+    "trial_name": "extract-moves-from-video__CWE6jSZ",
+    "trial_uri": "benchmarks/jobs/tb21-full-20261204-2211/extract-moves-from-video__CWE6jSZ",
+    "task_id": {
+        "path": "benchmarks/vendor/terminal-bench-2-1/tasks/extract-moves-from-video"
+    },
+    "source": "tasks",
+    "task_checksum": "4c757630f9e3183386e6bb1feae31561748e33675554a7eb9db3e4b6a5b2295c",
+    "config": {
+        "task": {
+            "path": "benchmarks/vendor/terminal-bench-2-1/tasks/extract-moves-from-video",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": "tasks"
+        },
+        "trial_name": "extract-moves-from-video__CWE6jSZ",
+        "trials_dir": "benchmarks/jobs/tb21-full-20261204-2211",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "medha_bench.adapter:MedhaAgent",
+            "model_name": "sarvam/deepseekv4.1-flash",
+            "base_url": "https://api.sarvam.ai/v2",
+            "model_api_key_name": "SARVAM_API_KEY",
+            "model_api_format": "openai_chat_completions",
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "binary": "benchmarks/dist/linux-amd64/medha",
+                "protocol": "open-ai-chat",
+                "reasoning_effort": "high",
+                "commit_changes": false,
+                "tools_preset": "full",
+                "autonomy": "normal",
+                "approval_mode": "benchmark",
+                "binary_sha256": "cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab",
+                "max_context_tokens": 1048576,
+                "max_output_tokens": 393216,
+                "binary_volume": "/medha-bench"
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "modal",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {
+                "volumes": {
+                    "/medha-bench": "medha-bench"
+                }
+            },
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "37d3c585-7dc3-4938-b8ad-8005ef92425e",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "medha",
+        "version": "medha 0.1.13",
+        "model_info": {
+            "name": "deepseekv4.1-flash",
+            "provider": "sarvam"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": {
+        "exception_type": "NonZeroAgentExitCodeError",
+        "exception_message": "Command failed (exit 137): python3 -m medha_bench.run_agent --binary /installed-agent/medha-bench/medha --logs-dir /logs/agent --instruction-file /installed-agent/medha-bench/instruction.txt --approval-mode benchmark --auth-seed /installed-agent/medha-bench/seed\nstdout: None\nstderr: None",
+        "exception_traceback": "Traceback (most recent call last):\n  File \"benchmarks/.venv/lib/python3.12/site-packages/harbor/trial/single_step.py\", line 76, in _run_agent\n    await self._run_agent_phase(\n  File \"benchmarks/.venv/lib/python3.12/site-packages/harbor/trial/trial.py\", line 769, in _run_agent_phase\n    await asyncio.wait_for(\n  File \"~/.local/share/uv/python/cpython-3.12-macos-aarch64-none/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"benchmarks/.venv/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 194, in wrapper\n    return await fn(self, instruction, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"benchmarks/medha_bench/adapter.py\", line 203, in run\n    await self.exec_as_agent(environment, command, env=env)\n  File \"benchmarks/.venv/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 1081, in exec_as_agent\n    return await self._exec(\n           ^^^^^^^^^^^^^^^^^\n  File \"benchmarks/.venv/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 1048, in _exec\n    raise self._classify_exec_error(command, result)\nharbor.agents.installed.base.NonZeroAgentExitCodeError: Command failed (exit 137): python3 -m medha_bench.run_agent --binary /installed-agent/medha-bench/medha --logs-dir /logs/agent --instruction-file /installed-agent/medha-bench/instruction.txt --approval-mode benchmark --auth-seed /installed-agent/medha-bench/seed\nstdout: None\nstderr: None\n",
+        "occurred_at": "2026-12-04T16:56:44.143906Z"
+    },
+    "started_at": "2026-12-04T16:44:28.810743Z",
+    "finished_at": "2026-12-04T16:57:20.622597Z",
+    "environment_setup": {
+        "started_at": "2026-12-04T16:44:28.819377Z",
+        "finished_at": "2026-12-04T16:44:35.705709Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-04T16:44:35.705755Z",
+        "finished_at": "2026-12-04T16:45:05.105099Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-04T16:45:05.105443Z",
+        "finished_at": "2026-12-04T16:56:44.139019Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-04T16:56:53.979703Z",
+        "finished_at": "2026-12-04T16:57:20.012768Z"
+    },
+    "step_results": null
+}

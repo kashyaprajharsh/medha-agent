@@ -1,0 +1,27 @@
+schema_version = 1
+suites_file = "suites.toml"
+
+[model]
+# The original DeepSeek-V4.1-Flash, the model the leaderboard runs; sarvam-modal.toml runs the newer 1017 release.
+name = "sarvam/deepseekv4.1-flash"
+base_url = "https://api.sarvam.ai/v2"
+api_key_env = "SARVAM_API_KEY"
+api_format = "openai_chat_completions"
+effort = "high"
+max_context_tokens = 1048576
+# The model's longest reply: Medha sends it on every call, and the meter on any call that has none.
+max_output_tokens = 393216
+
+[run]
+attempts = 3
+# The model server's rate limit is not published; raise this only while no call is refused with 429.
+concurrency = 16
+# As the leaderboard runs: a slow setup is not cut off at Harbor's 360 s.
+agent_setup_timeout_multiplier = 3.0
+
+[medha]
+binary = "dist/linux-amd64/medha"
+auth_helper = "dist/host/medha-bench-auth"
+# Each build is uploaded once to this Modal volume; every sandbox copies it from there.
+binary_volume = "medha-bench"
+approval_mode = "benchmark"

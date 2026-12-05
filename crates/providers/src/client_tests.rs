@@ -968,6 +968,8 @@ mod reasoning_request_tests {
         profile.max_ctx = Some(32_768);
         profile.max_output_tokens = Some(4_096);
         let provider = std::sync::Arc::new(ProviderClient::from_profile(profile, "").unwrap());
+        // Parsing the catalogue on first use can exceed the deadlock timeout on its own.
+        crate::catalogue::snapshot();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || tx.send(provider.model_limits()).unwrap());
 

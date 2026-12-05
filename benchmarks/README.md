@@ -121,12 +121,13 @@ faster than its length. Two settings of this run kept that conversation large:
   392k. In all 261 trials nothing was trimmed or summarised, and Medha's longest tenth of trials used 53% of its
   tokens. In the other harnesses' published trajectories (about 54 trials each), the largest context was between
   66k and 340k.
-- **Medha ran with all its tools.** Every call carried the full set of 24 tools. Medha also has a Core set of
+- **Medha ran with all its tools.** Every call carried the full tool set: 24 tools, or 25 in the nine trials of
+  the three git tasks, where `agent.apply` is offered too. Medha also has a Core set of
   six (read, write, edit, shell.exec, grep, glob), chosen with `tools_preset = "minimal"`, which was not used here.
 
-A typical trial was not unusual: Medha's median trial used 605k input tokens over 22 calls, mid-table, and its
-context grew by less per call than most harnesses measured. The cache was not the cause either: Medha's cache hit
-of 96.8% sits mid-table (95.2% to 98.7%). Sending the model's earlier reasoning back, which DeepSeek requires,
+A typical trial was not unusual: Medha's median trial used 605k input tokens over 22 calls, and 15 of the other 20
+harnesses have a higher median. Its context grew by less per call than most harnesses measured. The cache was not the cause either: Medha's cache hit
+of 96.8% is within the other harnesses' range (95.2% to 98.7%). Sending the model's earlier reasoning back, which DeepSeek requires,
 is about 43% of Medha's context; every other harness whose trajectories record tokens per call sends it
 back too. Trimming at a fixed size instead of a share of the window is the change to test next.
 

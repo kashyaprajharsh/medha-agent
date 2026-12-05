@@ -35,18 +35,20 @@ workflows, and code, in a desktop app or your terminal.*
 ## Benchmark: Terminal-Bench 2.1
 
 **78.5%, the top score of 21 harnesses** on [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
-with the same model (DeepSeek-V4.1-Flash, reasoning effort high), scored by the rules of the
+with the same model (DeepSeek-V4.1-Flash, reasoning effort high), in our own run scored by the rules of the
 [Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard): 87 tasks, three attempts
-each. Medha also finishes a task fastest on average and solves the most tasks at least once in three (90.8%).
-The margin over the next three (78.2%) is within noise, so Medha ties for first.
+each. Medha passed 205 of 261 attempts, one more than the next three (204, 78.2%); that margin is within noise,
+so Medha ties for first. Medha also finishes a task fastest on average and solves the most tasks at least once in
+three (90.8%). The run tested Medha at commit [`cf66715`](https://github.com/kashyaprajharsh/medha-agent/tree/bench/tb21-20261204);
+every trial is published in [benchmarks/results](benchmarks/results/tb21-full-20261204-2211).
 
 <img src="docs/assets/benchmarks/score.svg" alt="Tasks solved on Terminal-Bench 2.1 with DeepSeek-V4.1-Flash at high effort, top 10 of 21 harnesses: Medha 78.5%, copilot-cli, grok-build and kimi-code 78.2%, openhands-sdk 77.4%, cline 76.6%, claude-code and codex 76.2%, antigravity 75.5%, fx 74.7%" width="860">
 
-<img src="docs/assets/benchmarks/time.svg" alt="Average time per task for the same 10 harnesses: Medha 463 s, cline 481 s, copilot-cli 513 s, up to claude-code 752 s" width="860">
+<img src="docs/assets/benchmarks/time.svg" alt="Average time per task for the same 10 harnesses: Medha 464 s, cline 481 s, copilot-cli 513 s, up to claude-code 752 s" width="860">
 
 | Harness | Tasks solved | Time per task | Tokens per task | Cache hit |
 |---|---|---|---|---|
-| **Medha** | **78.5%** | **463 s** | 2.23M | 96.8% |
+| **Medha** | **78.5%** | **464 s** | 2.24M | 96.8% |
 | copilot-cli | 78.2% | 513 s | 1.54M | 97.5% |
 | grok-build | 78.2% | 626 s | 1.80M | 97.1% |
 | kimi-code | 78.2% | 550 s | 1.98M | 97.2% |

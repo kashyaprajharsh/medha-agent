@@ -20,6 +20,24 @@ def harbor_agent_s(trial_dir):
     return (at(phase["finished_at"]) - at(phase["started_at"])).total_seconds() if phase else None
 
 
+def usage(trial_dir):
+    """The trial's totals; a trial stopped before writing them is summed from its request log, as the meter sums."""
+    metrics = os.path.join(trial_dir, "agent", "metrics.json")
+    if os.path.isfile(metrics):
+        return json.load(open(metrics))["usage"]
+    log = os.path.join(trial_dir, "agent", "requests.jsonl")
+    if not os.path.isfile(log):
+        return None
+    calls = [r for r in map(json.loads, filter(str.strip, open(log))) if "request_id" in r]
+    known = [r for r in calls if r.get("input_tokens") is not None and r.get("output_tokens") is not None
+             and r.get("finished")]
+    return {"requests": len(calls), "complete": bool(calls) and len(known) == len(calls),
+            "observed_input_tokens": sum(r["input_tokens"] for r in known),
+            "observed_output_tokens": sum(r["output_tokens"] for r in known),
+            "cached_input_tokens": sum(r.get("cached_input_tokens") or 0 for r in known),
+            "model_s": sum(r.get("elapsed_s") or 0 for r in calls)}
+
+
 def medha_trials(runs):
     rows = []
     for run in runs:
@@ -28,9 +46,8 @@ def medha_trials(runs):
             if "__" not in name or not os.path.isdir(trial_dir):
                 continue
             row = {"task": name.rsplit("__", 1)[0], "trial": name, "outcome": outcome(trial_dir)}
-            metrics = os.path.join(trial_dir, "agent", "metrics.json")
-            if row["outcome"] in ("pass", "fail") and os.path.isfile(metrics):
-                u = json.load(open(metrics))["usage"]
+            u = usage(trial_dir) if row["outcome"] in ("pass", "fail") else None
+            if u:
                 # A call cut off at the time limit has no usage; what was observed is spent at least.
                 inp, out = u["observed_input_tokens"], u["observed_output_tokens"]
                 row.update(calls=u["requests"], inp=inp, out=out, partial=not u.get("complete"),

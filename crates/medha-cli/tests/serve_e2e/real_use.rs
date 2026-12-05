@@ -1563,13 +1563,24 @@ async fn a_reply_streamed_in_thousands_of_pieces_keeps_the_chat_alive() {
     let mut client = backend.connect().await;
     let chat = client.open(&world.folder("burst")).await;
     client.send(&chat, "BURST 6000").await;
-    let (_, end) = client
-        .until(|frame| kind(frame, "turn.done") || frame["method"] == "session.ended")
-        .await;
+    // The app reads nothing while the reply streams, as a busy one does.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let mut text = String::new();
+    let end = loop {
+        let (_, frame) = client.event().await;
+        if kind(&frame, "model.text") {
+            text.push_str(frame["params"]["delta"].as_str().unwrap());
+        }
+        if kind(&frame, "turn.done") || frame["method"] == "session.ended" {
+            break frame;
+        }
+    };
     assert_ne!(
         end["method"], "session.ended",
         "the chat ended mid-reply: {end}"
     );
+    let streamed: String = (0..6000).map(|i| format!("{i} ")).collect();
+    assert_eq!(text, streamed, "the reply did not arrive whole");
     client.send(&chat, "Hi").await;
     client.until(|frame| kind(frame, "turn.done")).await;
 }
@@ -1834,17 +1845,6 @@ async fn a_copy_to_the_private_homes_desktop_fails_and_names_the_users_own() {
     );
 }
 
-/// A command that changes folder itself names no refused folder, and is told to use workdir so the next refusal can.
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refusal_after_cd_names_no_folder_and_asks_for_workdir() {
-    let world = World::new();
-    let backend = world.backend();
-    let mut client = backend.connect().await;
-    let folder = world.folder("project");
-    let elsewhere = world.folder("elsewhere");
-    let chat = client.open(&folder).await;
-    let command = format!("cd {} && echo x > made.txt", elsewhere.display());
 /// A refusal whose error names no path, as uutils' mkdir prints it, still names the user's own Desktop from the command.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1868,6 +1868,17 @@ async fn a_pathless_refusal_still_names_the_users_own_desktop_from_the_command()
     );
 }
 
+/// A command that changes folder itself names no refused folder, and is told to use workdir so the next refusal can.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refusal_after_cd_names_no_folder_and_asks_for_workdir() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("project");
+    let elsewhere = world.folder("elsewhere");
+    let chat = client.open(&folder).await;
+    let command = format!("cd {} && echo x > made.txt", elsewhere.display());
     let write = json!({"command": command, "network": false, "read_paths": [elsewhere]});
     scripted(&mut client, &world, &chat, &[format!("shell_exec {write}")]).await;
     let refused = result_of(&world, &chat, 0).await;

@@ -24,6 +24,40 @@ async fn say(output: &mut DuplexStream, frame: Value) {
     wire::write_frame(output, &frame).await;
 }
 
+/// A reply streamed as a fast model does: text in tiny pieces, with some reasoning and a tool step among them.
+fn streamed(count: u64) -> Vec<Value> {
+    (0..count)
+        .map(|n| match n % 500 {
+            0 => json!({"kind": "tool.started", "tool": "read", "target": n.to_string()}),
+            1..=20 => json!({"kind": "model.reasoning", "delta": format!("r{n} ")}),
+            _ => json!({"kind": "model.text", "delta": format!("{n} ")}),
+        })
+        .collect()
+}
+
+/// Consecutive pieces of the same kind as one, the way a viewer shows them.
+fn joined(events: impl IntoIterator<Item = Value>) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for event in events {
+        let piece = matches!(
+            event["kind"].as_str(),
+            Some("model.text" | "model.reasoning")
+        );
+        match out.last_mut() {
+            Some(last) if piece && last["kind"] == event["kind"] => {
+                let delta = format!(
+                    "{}{}",
+                    last["delta"].as_str().unwrap(),
+                    event["delta"].as_str().unwrap()
+                );
+                last["delta"] = json!(delta);
+            }
+            _ => out.push(event),
+        }
+    }
+    out
+}
+
 async fn chat(input: DuplexStream, mut output: DuplexStream) -> Result<(), String> {
     let mut input = BufReader::new(input);
     while let Some(frame) = wire::read_frame(&mut input).await {
@@ -43,6 +77,12 @@ async fn chat(input: DuplexStream, mut output: DuplexStream) -> Result<(), Strin
                 for n in 0..params["count"].as_u64().unwrap() {
                     let event = json!({"method": "event", "params": {"n": n, "pad": pad}});
                     say(&mut output, event).await;
+                }
+                say(&mut output, json!({"id": id, "result": {}})).await;
+            }
+            Some("pieces") => {
+                for event in streamed(params["count"].as_u64().unwrap()) {
+                    say(&mut output, json!({"method": "event", "params": event})).await;
                 }
                 say(&mut output, json!({"id": id, "result": {}})).await;
             }
@@ -664,6 +704,69 @@ async fn a_client_too_slow_to_keep_up_is_dropped_and_the_chat_goes_on() {
 
     // What was already on its way is still readable; then the connection ends.
     while stalled.frame().await.is_some() {}
+}
+
+#[tokio::test]
+async fn a_reply_streamed_faster_than_its_only_viewer_reads_reaches_it_whole() {
+    let backend = backend();
+    let mut starter = connect(&backend);
+    let made = json!({"ends_with_client": true});
+    let chat = starter.ask("session.create", None, made).await["result"]["session"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut slow = connect_with(&backend, 1024);
+    slow.attach(&chat, None).await;
+    // More pieces than a viewer may have waiting, and it reads none until they are all out.
+    let count = 12_000;
+    let asked = slow
+        .post(json!({"method": "pieces", "session": chat, "params": {"count": count}}))
+        .await;
+    until("every piece is out", || {
+        backend
+            .find(&chat)
+            .is_ok_and(|chat| chat.summary()["head"].as_u64() >= Some(count))
+    })
+    .await;
+
+    slow.answer(asked).await;
+    let heard = std::mem::take(&mut slow.events)
+        .into_iter()
+        .filter(|frame| frame["method"] == "session.event")
+        .map(|frame| frame["params"]["frame"]["params"].clone());
+    assert_eq!(joined(heard), joined(streamed(count)));
+    assert_eq!(
+        slow.say(&chat, "on we go").await["result"]["said"],
+        "on we go"
+    );
+}
+
+#[tokio::test]
+async fn a_chat_whose_only_viewer_fell_behind_waits_for_it_to_come_back() {
+    let backend = backend();
+    let mut stalled = connect_with(&backend, 1024);
+    let made = json!({"ends_with_client": true});
+    let chat = stalled.ask("session.create", None, made).await["result"]["session"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    stalled.attach(&chat, None).await;
+    let frame = 2 * 1024 * 1024;
+    let count = crate::client::QUEUED_BYTES / frame + 8;
+    stalled
+        .post(json!({"method": "burst", "session": chat,
+            "params": {"count": count, "bytes": frame}}))
+        .await;
+    while stalled.frame().await.is_some() {}
+
+    // The app that fell behind comes back on a new connection and finds its chat.
+    let mut back = connect(&backend);
+    let attached = back.ask("session.attach", Some(&chat), json!({})).await;
+    assert!(attached.get("error").is_none(), "{attached}");
+    assert_eq!(
+        back.say(&chat, "still here").await["result"]["said"],
+        "still here"
+    );
 }
 
 #[tokio::test]

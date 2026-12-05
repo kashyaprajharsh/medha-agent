@@ -249,9 +249,8 @@ folder there, and pass its `answer-keys.json` to `--answer-keys`, to score it ag
 
 ### The Medha that ran
 
-The run used one Linux binary, built from commit
-[`cf66715`](https://github.com/kashyaprajharsh/medha-agent/tree/bench/tb21-20261204) (tag `bench/tb21-20261204`)
-with a clean tree, in the `rust:1.97-bookworm` image:
+The run used one Linux binary, built with a clean tree in the `rust:1.97-bookworm` image from a development
+commit whose changes were released in 0.1.14:
 
 | | |
 |---|---|
@@ -259,17 +258,17 @@ with a clean tree, in the `rust:1.97-bookworm` image:
 | Binary SHA-256 | `cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab` |
 | Reported version | `medha 0.1.13` |
 
-To run that Medha again, build from the tag and run as above:
+To run the benchmark again, build from 0.1.14 or later and run as above:
 
 ```sh
-git checkout bench/tb21-20261204
+git checkout v0.1.14
 cd benchmarks && uv run medha-bench build --platform linux/amd64
 ```
 
-A rebuild may not match the SHA-256 byte for byte, and the model does not answer the same way twice, so a new run
-scores near this one rather than exactly. Later releases fixed rare cases (an app falling behind a streamed reply,
-a reconnected command that had already ended, the hint for a refused command under a private folder) and tests;
-the agent loop, prompts, model calls and tools are as they were.
+0.1.14 adds fixes for rare cases (an app falling behind a streamed reply, a reconnected command that had already
+ended, the hint for a refused command under a private folder) and tests; the agent loop, prompts, model calls and
+tools are as they were in the run. The model does not answer the same way twice, so a new run scores near this one
+rather than exactly.
 
 ## Score it against the leaderboard
 

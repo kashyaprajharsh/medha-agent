@@ -39,8 +39,8 @@ with the same model (DeepSeek-V4.1-Flash, reasoning effort high), in our own run
 [Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard): 87 tasks, three attempts
 each. Medha passed 205 of 261 attempts, one more than the next three (204, 78.2%); that margin is within noise,
 so Medha ties for first. Medha also finishes a task fastest on average and solves the most tasks at least once in
-three (90.8%). The run tested Medha at commit [`cf66715`](https://github.com/kashyaprajharsh/medha-agent/tree/bench/tb21-20261204);
-every trial is published in [benchmarks/results](benchmarks/results/tb21-full-20261204-2211).
+three (90.8%). Every trial is published in [benchmarks/results](benchmarks/results/tb21-full-20261204-2211), with the build
+that ran.
 
 <img src="docs/assets/benchmarks/score.svg" alt="Tasks solved on Terminal-Bench 2.1 with DeepSeek-V4.1-Flash at high effort, top 10 of 21 harnesses: Medha 78.5%, copilot-cli, grok-build and kimi-code 78.2%, openhands-sdk 77.4%, cline 76.6%, claude-code and codex 76.2%, antigravity 75.5%, fx 74.7%" width="860">
 

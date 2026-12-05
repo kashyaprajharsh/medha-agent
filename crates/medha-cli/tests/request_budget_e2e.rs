@@ -185,6 +185,11 @@ fn full_and_minimal_wire_requests_obey_their_capabilities_and_budgets() {
 fn a_token_budget_lowers_the_default_reply_cap_it_cannot_pay_for() {
     // Room for a run, but not for the prompt plus the whole 32,000-token default.
     let request = captured_request_with("minimal", &[("MEDHA_MAX_TOKENS", "36000")]);
-    let cap = request["max_tokens"].as_u64().unwrap_or_else(|| panic!("no reply cap was sent"));
-    assert!(cap < 32_000, "the reply cap {cap} is more than the token budget can pay for");
+    let cap = request["max_tokens"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("no reply cap was sent"));
+    assert!(
+        cap < 32_000,
+        "the reply cap {cap} is more than the token budget can pay for"
+    );
 }

@@ -365,7 +365,12 @@ fn user_texts(body: &Value) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter(|message| message["role"] == "user")
-        .map(|message| json!(persons_words(message["content"].as_str().unwrap_or_default())).to_string())
+        .map(|message| {
+            json!(persons_words(
+                message["content"].as_str().unwrap_or_default()
+            ))
+            .to_string()
+        })
         .collect()
 }
 

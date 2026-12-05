@@ -104,8 +104,17 @@ impl ProviderClient {
     /// The thinking fields this model's server is known to refuse: saved, or seen in this process.
     fn thinking_refused_by(&self, identity: &str) -> kernel::ThinkingFields {
         let saved = self.learned.thinking_refused(identity);
-        let here = self.thinking_refused.lock().unwrap().get(identity).copied().unwrap_or_default();
-        kernel::ThinkingFields { content: saved.content || here.content, reasoning: saved.reasoning || here.reasoning }
+        let here = self
+            .thinking_refused
+            .lock()
+            .unwrap()
+            .get(identity)
+            .copied()
+            .unwrap_or_default();
+        kernel::ThinkingFields {
+            content: saved.content || here.content,
+            reasoning: saved.reasoning || here.reasoning,
+        }
     }
 
     /// The connection to use for a server: the shared one, or one that also
@@ -390,7 +399,10 @@ impl Provider for ProviderClient {
         let mut body = request.body.clone();
         let mut removed = false;
         for message in body["messages"].as_array_mut().into_iter().flatten() {
-            if let Some(fields) = message.as_object_mut().filter(|m| m.get("role").is_some_and(|r| r == "assistant")) {
+            if let Some(fields) = message
+                .as_object_mut()
+                .filter(|m| m.get("role").is_some_and(|r| r == "assistant"))
+            {
                 removed |= refused.content && fields.remove("reasoning_content").is_some();
                 removed |= refused.reasoning && fields.remove("reasoning").is_some();
             }

@@ -95,24 +95,50 @@ async fn a_chat_with_a_kept_command_running_is_not_deleted_until_it_is_stopped()
     let backend = world.backend();
     let mut client = backend.connect().await;
     let chat = client.open(&folder).await;
-    let kept = json!({"command": "sleep 30", "background": true, "keep_running": true, "network": false});
+    let kept =
+        json!({"command": "sleep 30", "background": true, "keep_running": true, "network": false});
     scripted(&mut client, &world, &chat, &[format!("shell_exec {kept}")]).await;
     client.ask("session.close", Some(&chat), json!({})).await;
-    client.until(|frame| frame["method"] == "session.ended").await;
+    client
+        .until(|frame| frame["method"] == "session.ended")
+        .await;
 
     let delete = json!({"method": "chats.delete", "params": {"session": chat}});
     let refused = client.about(&folder, delete.clone()).await.unwrap_err();
-    assert!(refused.contains("still running") && refused.contains("sleep 30"), "{refused}");
-    let whole = client.about(&folder, json!({"method": "folder.history.delete"})).await.unwrap_err();
-    assert!(whole.contains("still running") && whole.contains("sleep 30"), "{whole}");
+    assert!(
+        refused.contains("still running") && refused.contains("sleep 30"),
+        "{refused}"
+    );
+    let whole = client
+        .about(&folder, json!({"method": "folder.history.delete"}))
+        .await
+        .unwrap_err();
+    assert!(
+        whole.contains("still running") && whole.contains("sleep 30"),
+        "{whole}"
+    );
 
     let mut client = reopen(&backend, &folder, &chat).await;
-    scripted(&mut client, &world, &chat, &[format!("task_control {}", json!({"op": "kill", "task_id": "t1"}))]).await;
+    scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[format!(
+            "task_control {}",
+            json!({"op": "kill", "task_id": "t1"})
+        )],
+    )
+    .await;
     client.ask("session.close", Some(&chat), json!({})).await;
-    client.until(|frame| frame["method"] == "session.ended").await;
+    client
+        .until(|frame| frame["method"] == "session.ended")
+        .await;
     let deadline = Instant::now() + Duration::from_secs(5);
     while let Err(error) = client.about(&folder, delete.clone()).await {
-        assert!(Instant::now() < deadline, "a stopped kept command still blocked the delete: {error}");
+        assert!(
+            Instant::now() < deadline,
+            "a stopped kept command still blocked the delete: {error}"
+        );
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }

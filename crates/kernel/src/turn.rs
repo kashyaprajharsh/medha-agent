@@ -305,7 +305,9 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                             thinking_stripped += 1;
                             let said = match &e {
                                 crate::provider::ProviderError::Status(_, said)
-                                | crate::provider::ProviderError::Response(said) => said.to_ascii_lowercase(),
+                                | crate::provider::ProviderError::Response(said) => {
+                                    said.to_ascii_lowercase()
+                                }
                                 _ => String::new(),
                             };
                             let refused = crate::rejections::thinking_fields_refused(&said);

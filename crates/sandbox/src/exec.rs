@@ -2052,7 +2052,9 @@ fn settle_leftovers(
     {
         let running: Vec<String> = process_tree_members(pid)
             .into_iter()
-            .filter_map(|(member, _)| process_command(member as u32).map(|cmd| format!("{member} {cmd}")))
+            .filter_map(|(member, _)| {
+                process_command(member as u32).map(|cmd| format!("{member} {cmd}"))
+            })
             .take(5)
             .collect();
         if !running.is_empty()
@@ -2060,7 +2062,11 @@ fn settle_leftovers(
         {
             capture.push(
                 CapturedStream::Stderr,
-                format!("\nMedha: still running after the command: {}\n", running.join("; ")).as_bytes(),
+                format!(
+                    "\nMedha: still running after the command: {}\n",
+                    running.join("; ")
+                )
+                .as_bytes(),
             );
         }
     }
@@ -2078,7 +2084,12 @@ fn process_command(pid: u32) -> Option<String> {
         }
         std::fs::read(format!("/proc/{pid}/cmdline"))
             .ok()
-            .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " ").trim().to_owned())?
+            .map(|raw| {
+                String::from_utf8_lossy(&raw)
+                    .replace('\0', " ")
+                    .trim()
+                    .to_owned()
+            })?
     } else {
         let out = std::process::Command::new("ps")
             .args(["-o", "stat=,command=", "-p", &pid.to_string()])

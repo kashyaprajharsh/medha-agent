@@ -69,7 +69,8 @@ impl UsageAnchor {
             (None, None) => {}
             _ => return None,
         }
-        let model_prefix = crate::provenance::with_note(crate::provenance::for_model(&prefix), note);
+        let model_prefix =
+            crate::provenance::with_note(crate::provenance::for_model(&prefix), note);
         let prepared = provider.prepare_request_in(&model_prefix, scope).ok()?;
         (prepared.request_fingerprint == self.fingerprint).then_some(prefix)
     }

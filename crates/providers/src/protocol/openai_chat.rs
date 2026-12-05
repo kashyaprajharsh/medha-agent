@@ -1331,7 +1331,11 @@ impl Wire for Chat {
         ReasoningEffort::ALL
     }
 
-    fn replays_reasoning(&self, profile: &ProviderProfile, refused: kernel::ThinkingFields) -> bool {
+    fn replays_reasoning(
+        &self,
+        profile: &ProviderProfile,
+        refused: kernel::ThinkingFields,
+    ) -> bool {
         crate::reasoning_echo::mode(profile, refused).sends()
     }
 }

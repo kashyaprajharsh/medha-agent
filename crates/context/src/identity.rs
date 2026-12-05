@@ -86,8 +86,14 @@ mod tests {
         );
         assert!(brief.contains("trust boundary"));
         // A loaded skill is the one exception, and the same rule bounds it.
-        assert!(brief.contains("a skill you load"), "the data rule must name the skill exception");
-        assert!(brief.contains("cannot widen"), "a skill must not widen the user's task");
+        assert!(
+            brief.contains("a skill you load"),
+            "the data rule must name the skill exception"
+        );
+        assert!(
+            brief.contains("cannot widen"),
+            "a skill must not widen the user's task"
+        );
     }
 
     #[test]

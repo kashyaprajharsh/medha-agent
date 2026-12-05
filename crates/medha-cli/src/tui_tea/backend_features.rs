@@ -1281,7 +1281,7 @@ pub(super) fn commit_search(
     )
     .then(|| protocol::Secret(model.edited().0.trim().into()));
     let provider = match provider {
-        tools::SearchProvider::DuckDuckGo => protocol::SearchProvider::Duckduckgo,
+        tools::SearchProvider::Keyless => protocol::SearchProvider::Duckduckgo,
         tools::SearchProvider::Tavily => protocol::SearchProvider::Tavily,
         tools::SearchProvider::Brave => protocol::SearchProvider::Brave,
         tools::SearchProvider::Searxng => protocol::SearchProvider::Searxng,
@@ -2098,6 +2098,7 @@ fn project_live(model: &mut Model, live: protocol::LiveState, prune: bool) {
             id: task.id.clone(),
             command: task.command.clone(),
             running: task.running,
+            handed_over: false,
         })
         .collect();
     let roster: Vec<_> = live.agents.iter().filter_map(projected_agent).collect();

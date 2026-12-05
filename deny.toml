@@ -32,6 +32,10 @@ ignore = [
     # yaml-rust via syntect. Drop when syntect moves to a maintained YAML
     # parser.
     "RUSTSEC-2024-0320",
+    # chrono, unmaintained: oauth2 5.0.0, the latest, requires it, so it stays in
+    # the graph whatever Medha's own date formatting uses. Drop when oauth2 no
+    # longer needs chrono and Medha's own uses have moved to a maintained crate.
+    "RUSTSEC-2026-0543",
     # tokio AsyncFd soundness (Unix only); Medha never constructs an AsyncFd.
     # The fixed 1.53.3 broke headless Medha on Windows CI, so the workspace stays
     # on 1.52.3. Drop when a fixed tokio passes the Windows tests.

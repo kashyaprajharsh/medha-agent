@@ -95,8 +95,12 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                     break data;
                 }
                 Err((e, emitted)) => {
+                    if cut.looped == Some(crate::cut_off::Looped::Text) {
+                        return Err(KernelError::Provider(crate::cut_off::REPEATING.into()));
+                    }
+                    let thinking_looped = cut.looped == Some(crate::cut_off::Looped::Thinking);
                     if matches!(e, crate::provider::ProviderError::Truncated) {
-                        if !cut.tool_call {
+                        if !cut.tool_call || thinking_looped {
                             // Thinking used the whole allowance and nothing was
                             // written: asked once more, this time without thinking.
                             let quiet = crate::provider::ReasoningConfig {
@@ -119,11 +123,22 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                                 if emitted {
                                     sink.restarted();
                                 }
-                                sink.notice(
-                                    "The model used its whole output allowance on thinking and \
-                                     wrote nothing. Asking once more with thinking off…",
-                                );
+                                sink.notice(match thinking_looped {
+                                    true => {
+                                        "The model's thinking went round in a loop and was \
+                                         stopped. Asking once more with thinking off…"
+                                    }
+                                    false => {
+                                        "The model used its whole output allowance on thinking \
+                                         and wrote nothing. Asking once more with thinking off…"
+                                    }
+                                });
                                 continue;
+                            }
+                            if thinking_looped && cut.text.is_empty() {
+                                return Err(KernelError::Provider(
+                                    crate::cut_off::REPEATING.into(),
+                                ));
                             }
                             return Err(KernelError::Truncated(cut.text));
                         }
@@ -290,7 +305,9 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                             thinking_stripped += 1;
                             let said = match &e {
                                 crate::provider::ProviderError::Status(_, said)
-                                | crate::provider::ProviderError::Response(said) => said.to_ascii_lowercase(),
+                                | crate::provider::ProviderError::Response(said) => {
+                                    said.to_ascii_lowercase()
+                                }
                                 _ => String::new(),
                             };
                             let refused = crate::rejections::thinking_fields_refused(&said);
@@ -637,6 +654,8 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
         // Calls whose arguments have started to arrive. When the first piece
         // lands shows whether a provider streams a call or sends it whole.
         let mut arguments_started = std::collections::HashSet::new();
+        let mut thinking_watch = crate::repetition::Watch::default();
+        let mut text_watch = crate::repetition::Watch::from(crate::repetition::TEXT_FROM);
         loop {
             let block = tokio::select! {
                 block = stream.next() => block,
@@ -820,6 +839,24 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                     cut.tools = std::mem::take(&mut called);
                     return Err((e, emitted));
                 }
+            }
+            let looped = match (
+                thinking_watch.looping(&reasoning),
+                text_watch.looping(&text),
+            ) {
+                (true, _) => Some(crate::cut_off::Looped::Thinking),
+                (_, true) => Some(crate::cut_off::Looped::Text),
+                _ => None,
+            };
+            if looped.is_some() {
+                // Dropping the stream ends the call: more of a loop is all it would bring.
+                cut.looped = looped;
+                cut.text = std::mem::take(&mut text);
+                if let Some(seam) = &seam {
+                    crate::seam::without_start(&mut cut.text, seam.hidden());
+                }
+                cut.tools = std::mem::take(&mut called);
+                return Err((crate::provider::ProviderError::Truncated, emitted));
             }
         }
         let mut canonical = completed.unwrap_or_else(|| message_from_stream_parts(parts));

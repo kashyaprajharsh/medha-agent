@@ -17,6 +17,8 @@ pub(super) struct Input<'a> {
     pub memory_store: &'a memory::MemoryProjection,
     pub autonomy: kernel::AutonomyLevel,
     pub verify_required: bool,
+    /// No one can answer the model's questions.
+    pub unattended: bool,
 }
 
 /// What only this chat has, sent before its first message so every chat's system prompt is the same.
@@ -48,6 +50,7 @@ pub(super) async fn build(setup: &Setup<'_>, input: Input<'_>) -> Result<String>
         memory_store,
         autonomy,
         verify_required,
+        unattended,
     } = input;
     let configured_persona = model_profiles
         .lock()
@@ -61,7 +64,7 @@ pub(super) async fn build(setup: &Setup<'_>, input: Input<'_>) -> Result<String>
     if let Some(file) = persona_file.as_ref().filter(|file| file.blocked()) {
         notices.say(&file.content);
     }
-    let mut system = context::identity::system_prompt_for_tools(persona, known_tools);
+    let mut system = context::identity::system_prompt_for_tools(persona, known_tools, unattended);
     // What follows changes per chat or per day; this start is the same for all.
     kernel.provider.stable_system_start(&system);
     // Give time-sensitive requests an explicit clock and workspace.

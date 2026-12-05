@@ -16,6 +16,8 @@ use crate::{Done, Input, Output};
 /// What a returning client can be replayed; older events are gone.
 pub(crate) const KEPT_FRAMES: usize = 4096;
 const KEPT_BYTES: usize = 8 * 1024 * 1024;
+/// How long a chat that ends with its viewers waits for one dropped for falling behind to come back.
+const REJOIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// The largest frame a chat may say: what a client can read, less what it is wrapped in.
 pub(crate) const CHAT_FRAME: usize = wire::MAX_FRAME - 1024;
 
@@ -93,6 +95,9 @@ struct Stream {
     kept: VecDeque<(u64, Arc<str>)>,
     kept_bytes: usize,
     viewers: HashMap<u64, Client>,
+    /// Set while the last viewer, dropped for falling behind, may still come back; counts each time.
+    rejoining: Option<u64>,
+    dropped_out: u64,
     /// Requests forwarded to the chat: the id it was given, who asked, and their own id.
     asked: HashMap<String, Requested>,
     asks: u64,
@@ -199,6 +204,7 @@ impl Session {
             replayed += 1;
         }
         stream.viewers.insert(client.id, client.clone());
+        stream.rejoining = None;
         Ok(
             json!({ "session": self.id, "stream": self.incarnation, "head": stream.seq, "replayed": replayed, "gap": gap }),
         )
@@ -216,6 +222,15 @@ impl Session {
     /// last client, not with whichever client happened to start it.
     pub(crate) fn tie(&self) {
         self.tied.store(true, Ordering::Relaxed);
+    }
+
+    /// For a tied chat whose starter has gone: one nobody watches ends now, unless its viewer
+    /// only fell behind and may still come back.
+    pub(crate) fn close_once_its_starter_left(&self) -> bool {
+        if self.stream().rejoining.is_some() {
+            return false;
+        }
+        self.close_if_unwatched()
     }
 
     /// For a tied chat whose starter has gone: one nobody ever watched ends now.
@@ -315,7 +330,7 @@ impl Session {
     }
 
     /// Reads what the chat says until it ends, then tells whoever is still attached.
-    pub(crate) async fn pump(&self, output: Output, done: Done) {
+    pub(crate) async fn pump(self: &Arc<Self>, output: Output, done: Done) {
         let mut reader = BufReader::new(output);
         let mut line = Vec::new();
         'chat: loop {
@@ -368,7 +383,7 @@ impl Session {
         self.publish(json!({ "method": "session.ended", "params": { "error": error } }));
     }
 
-    fn said(&self, mut frame: Value) {
+    fn said(self: &Arc<Self>, mut frame: Value) {
         let answers = frame.get("method").is_none();
         let given = frame.get("id").and_then(Value::as_str).map(str::to_owned);
         match (answers, given) {
@@ -409,7 +424,7 @@ impl Session {
         }
     }
 
-    fn publish(&self, frame: Value) {
+    fn publish(self: &Arc<Self>, frame: Value) {
         let mut stream = self.stream();
         if frame["method"] == "session.rewound"
             && let Some(conversation) = frame["params"]["session"].as_str()
@@ -418,11 +433,12 @@ impl Session {
         }
         stream.seq += 1;
         let seq = stream.seq;
-        let event = line(&json!({
+        let event = json!({
             "jsonrpc": "2.0",
             "method": "session.event",
             "params": { "session": self.id, "stream": self.incarnation, "seq": seq, "frame": frame },
-        }));
+        });
+        let (event, said) = (line(&event), event);
         stream.kept_bytes += event.len();
         stream.kept.push_back((seq, event.clone()));
         while stream.kept.len() > KEPT_FRAMES || stream.kept_bytes > KEPT_BYTES {
@@ -434,12 +450,23 @@ impl Session {
         let watched = stream.viewers.len();
         stream
             .viewers
-            .retain(|_, viewer| viewer.send(event.clone()));
-        // A client dropped for falling behind has left like any other.
-        let unwatched = watched > 0 && stream.viewers.is_empty();
-        drop(stream);
-        if unwatched && self.tied.load(Ordering::Relaxed) {
-            self.close();
+            .retain(|_, viewer| viewer.send_event(&said, event.clone()));
+        // The last viewer dropped for falling behind is given time to come back before the chat ends.
+        if watched > 0 && stream.viewers.is_empty() && self.tied.load(Ordering::Relaxed) {
+            stream.dropped_out += 1;
+            let dropped_out = stream.dropped_out;
+            stream.rejoining = Some(dropped_out);
+            let chat = Arc::downgrade(self);
+            tokio::spawn(async move {
+                tokio::time::sleep(REJOIN).await;
+                let Some(chat) = chat.upgrade() else { return };
+                let mut stream = chat.stream();
+                if stream.rejoining == Some(dropped_out) && stream.viewers.is_empty() {
+                    stream.rejoining = None;
+                    drop(stream);
+                    chat.close();
+                }
+            });
         }
     }
 }
@@ -474,7 +501,7 @@ fn answered(start: &[u8]) -> Option<String> {
     id
 }
 
-fn line(frame: &Value) -> Arc<str> {
+pub(crate) fn line(frame: &Value) -> Arc<str> {
     let mut text = frame.to_string();
     text.push('\n');
     text.into()

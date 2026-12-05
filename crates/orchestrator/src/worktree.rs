@@ -1417,6 +1417,10 @@ mod tests {
         git(&root, &["config", "core.autocrlf", "false"])
             .await
             .unwrap();
+        // Fixture commits must not need the developer's signing key.
+        git(&root, &["config", "commit.gpgsign", "false"])
+            .await
+            .unwrap();
         std::fs::write(root.join("a.txt"), "one\ntwo\nthree\n").unwrap();
         git(&root, &["add", "."]).await.unwrap();
         git(&root, &["commit", "-m", "base"]).await.unwrap();

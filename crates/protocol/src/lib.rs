@@ -292,6 +292,9 @@ pub struct StartupOptions {
     pub first_run_setup: bool,
     #[serde(default)]
     pub may_start_unconfigured: bool,
+    /// No one can answer this chat's questions, though its approvals are still answered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unattended: bool,
     /// Ephemeral servers supplied by this session's local editor. Never saved
     /// to user configuration or added to the shared remote MCP host.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

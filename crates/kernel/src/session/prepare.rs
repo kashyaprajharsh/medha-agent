@@ -86,10 +86,7 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
                 {
                     let priced = self
                         .provider
-                        .prepare_request_in(
-                            &self.model_view(&prefix),
-                            cx.request_owner,
-                        )
+                        .prepare_request_in(&self.model_view(&prefix), cx.request_owner)
                         .map_err(|error| KernelError::Provider(error.to_string()))?;
                     self.context
                         .restore_prepared_usage(&priced, anchor.prompt_tokens);
@@ -104,7 +101,8 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
             let mut counted = self.validated_preflight(&prepared, compile_control).await;
             // The cap was set from an estimate; one the counted prompt leaves no room for is lowered and recounted.
             if let (Some(sent), Ok(Some(count))) = (sent_cap, &counted) {
-                let fitted = reply_cap(default_cap, &limits, &state.gov, self.price(), count.tokens);
+                let fitted =
+                    reply_cap(default_cap, &limits, &state.gov, self.price(), count.tokens);
                 if fitted < sent
                     && let Some(adjusted) = self
                         .provider
@@ -311,7 +309,9 @@ fn reply_cap(
     prompt: u64,
 ) -> u64 {
     let fitted = default.map(|cap| {
-        let left = limits.max_combined_tokens.map(|window| window.saturating_sub(prompt + 4_096));
+        let left = limits
+            .max_combined_tokens
+            .map(|window| window.saturating_sub(prompt + 4_096));
         left.map_or(cap, |left| cap.min(left.max(1)))
     });
     let model = match (fitted, limits.max_output_tokens) {

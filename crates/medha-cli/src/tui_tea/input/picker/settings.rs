@@ -34,7 +34,7 @@ pub(super) fn activate(model: &mut Model) -> bool {
         }
         return true;
     }
-    // `/search` step 1: a provider was chosen. DuckDuckGo needs
+    // `/search` step 1: a provider was chosen. Keyless needs
     // nothing more and commits here; the others advance to the key
     // (Tavily/Brave) or URL (SearXNG) input.
     if matches!(picker.kind, PickerKind::SearchProvider) {
@@ -44,7 +44,7 @@ pub(super) fn activate(model: &mut Model) -> bool {
             model.search_setup = None;
             return true;
         };
-        if provider == tools::SearchProvider::DuckDuckGo {
+        if provider == tools::SearchProvider::Keyless {
             commit_search(model, provider, None);
         } else if let Some(setup) = model.search_setup.as_mut() {
             setup.provider = provider;

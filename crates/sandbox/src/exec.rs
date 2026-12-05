@@ -1460,20 +1460,37 @@ impl BgProc {
             limits.aggregate,
             false,
         )));
-        let gone = Arc::new(AtomicBool::new(false));
-        let mut followers = Vec::new();
-        for (path, stream) in output.into_iter().flat_map(|files| {
+        let is_ours = process_start(pid).as_deref() == Some(started);
+        let gone = Arc::new(AtomicBool::new(!is_ours));
+        let files = output.into_iter().flat_map(|files| {
             [
                 (files.stdout.clone(), CapturedStream::Stdout),
                 (files.stderr.clone(), CapturedStream::Stderr),
             ]
-        }) {
+        });
+        if !is_ours {
+            // Already ended: what it wrote is read now, so it is never listed as running.
+            for (path, stream) in files {
+                follow_output(path, capture.clone(), stream, gone.clone());
+            }
+            return Self {
+                pid: None,
+                capture,
+                done_rx: tokio::sync::watch::channel(true).1,
+                code: Arc::new(Mutex::new(None)),
+                net_flag: None,
+                owned_cancel: None,
+                terminal: None,
+                released: AtomicBool::new(false),
+            };
+        }
+        let mut followers = Vec::new();
+        for (path, stream) in files {
             let (capture, gone) = (capture.clone(), gone.clone());
             followers.push(std::thread::spawn(move || {
                 follow_output(path, capture, stream, gone);
             }));
         }
-        let is_ours = process_start(pid).as_deref() == Some(started);
         let (done_tx, done_rx) = tokio::sync::watch::channel(false);
         let started = started.to_owned();
         std::thread::spawn(move || {
@@ -2052,7 +2069,9 @@ fn settle_leftovers(
     {
         let running: Vec<String> = process_tree_members(pid)
             .into_iter()
-            .filter_map(|(member, _)| process_command(member as u32).map(|cmd| format!("{member} {cmd}")))
+            .filter_map(|(member, _)| {
+                process_command(member as u32).map(|cmd| format!("{member} {cmd}"))
+            })
             .take(5)
             .collect();
         if !running.is_empty()
@@ -2060,7 +2079,11 @@ fn settle_leftovers(
         {
             capture.push(
                 CapturedStream::Stderr,
-                format!("\nMedha: still running after the command: {}\n", running.join("; ")).as_bytes(),
+                format!(
+                    "\nMedha: still running after the command: {}\n",
+                    running.join("; ")
+                )
+                .as_bytes(),
             );
         }
     }
@@ -2078,7 +2101,12 @@ fn process_command(pid: u32) -> Option<String> {
         }
         std::fs::read(format!("/proc/{pid}/cmdline"))
             .ok()
-            .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " ").trim().to_owned())?
+            .map(|raw| {
+                String::from_utf8_lossy(&raw)
+                    .replace('\0', " ")
+                    .trim()
+                    .to_owned()
+            })?
     } else {
         let out = std::process::Command::new("ps")
             .args(["-o", "stat=,command=", "-p", &pid.to_string()])
@@ -2834,6 +2862,43 @@ pub fn users_own_folder(path: &Path) -> Option<PathBuf> {
     {
         let _ = path;
         None
+    }
+}
+
+/// Each `~/Desktop`-style folder a command names, beside the user's own folder it stands for; for errors that name no path.
+pub fn private_user_folders_in_command(command: &str) -> Vec<(PathBuf, PathBuf)> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let Some(home) = home_dir() else {
+            return Vec::new();
+        };
+        let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let tokens = command.split(|c: char| c.is_whitespace() || ";&|()<>\"'`=".contains(c));
+        for token in tokens {
+            let Some(rest) = ["~/", "$HOME/", "${HOME}/"]
+                .iter()
+                .find_map(|prefix| token.strip_prefix(prefix))
+            else {
+                continue;
+            };
+            let rest = Path::new(rest.trim_end_matches('/'));
+            let name = rest
+                .components()
+                .next()
+                .and_then(|part| part.as_os_str().to_str());
+            let named = PathBuf::from(token);
+            if name.is_some_and(|name| USER_FOLDERS.contains(&name))
+                && !found.iter().any(|(seen, _)| *seen == named)
+            {
+                found.push((named, home.join(rest)));
+            }
+        }
+        found
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = command;
+        Vec::new()
     }
 }
 
@@ -4651,6 +4716,15 @@ mod ssh_selection_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_found_already_ended_is_never_listed_as_running() {
+        let mut ended = std::process::Command::new("true").spawn().unwrap();
+        ended.wait().unwrap();
+        let found = BgProc::found_again(ended.id(), "an earlier start", None);
+        assert!(!found.is_running());
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

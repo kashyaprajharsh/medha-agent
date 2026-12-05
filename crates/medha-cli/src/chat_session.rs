@@ -26,6 +26,7 @@ where
     let flag_model = start.options.model.clone();
     let flag_base_url = start.options.base_url.clone();
     let answer = start.options.answer;
+    let unattended = start.options.unattended;
     let (approval_wait, question_wait) =
         start.model.profiles.lock().map_or((None, None), |config| {
             (config.agent.approval_wait(), config.agent.question_wait())
@@ -73,7 +74,7 @@ where
                 pending: Arc::clone(&made.questions),
                 next_id: std::sync::atomic::AtomicU64::new(1),
                 limit: question_wait,
-                nobody: answer == protocol::Answerer::Nobody,
+                nobody: answer == protocol::Answerer::Nobody || unattended,
             }),
             agents: Some(Arc::new(crate::chat_agents::Watch {
                 writer: Arc::clone(&made.writer),

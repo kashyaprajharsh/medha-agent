@@ -155,6 +155,11 @@ struct Cli {
     #[arg(long)]
     acp: bool,
 
+    /// With --acp: no one watches this run, so the model is offered no questions to ask.
+    /// Approvals still go to the editor.
+    #[arg(long, requires = "acp")]
+    unattended: bool,
+
     /// Disable the OS-native execution sandbox — shell/build commands run
     /// directly on the host (only the scanner + approval gate protect you).
     #[arg(long)]
@@ -938,6 +943,7 @@ async fn main() -> Result<()> {
         attach: cli.attach.clone(),
         mcp_host: runtime::mcp_shared::endpoint(),
         first_run_setup: cli.setup,
+        unattended: cli.unattended,
         may_start_unconfigured: cli.setup
             || (!cli.acp
                 && !cli.plain

@@ -96,6 +96,44 @@ fn one_long_unit(chars: &[char]) -> bool {
     false
 }
 
+/// How much more a streaming reply must grow before it is judged again.
+const STEP: usize = 8_192;
+/// How much of its end is judged: a loop shows in its latest part long before
+/// the whole reply is mostly loop. Holds five turns of a loop up to ~26 KB long.
+const TAIL: usize = 131_072;
+
+/// Visible text shorter than this is judged only once it is cut off: an answer
+/// asked to repeat something ends on its own well before it.
+pub(crate) const TEXT_FROM: usize = 131_072;
+
+/// Judges a reply while it streams, so a loop is stopped early, not at the
+/// model's output limit.
+#[derive(Default)]
+pub(crate) struct Watch {
+    judged: usize,
+    from: usize,
+}
+
+impl Watch {
+    /// A watch that judges nothing shorter than `from` bytes.
+    pub(crate) fn from(from: usize) -> Self {
+        Self { judged: 0, from }
+    }
+
+    /// True when the latest part of `text` is a loop; judged once per [`STEP`] of growth.
+    pub(crate) fn looping(&mut self, text: &str) -> bool {
+        if text.len() < self.from || text.len() < self.judged + STEP {
+            return false;
+        }
+        self.judged = text.len();
+        let mut start = text.len().saturating_sub(TAIL);
+        while !text.is_char_boundary(start) {
+            start += 1;
+        }
+        looping(&text[start..])
+    }
+}
+
 #[cfg(test)]
 #[path = "repetition_tests.rs"]
 mod tests;

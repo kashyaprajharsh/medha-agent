@@ -1243,8 +1243,14 @@ impl<P: Provider, L: EventLog> Kernel<P, L> {
     }
 
     /// `context` as this chat's model reads it.
-    pub(crate) fn model_view<'a>(&self, context: &'a CompiledContext) -> std::borrow::Cow<'a, CompiledContext> {
-        crate::provenance::with_note(crate::provenance::for_model(context), self.chat_note.as_deref())
+    pub(crate) fn model_view<'a>(
+        &self,
+        context: &'a CompiledContext,
+    ) -> std::borrow::Cow<'a, CompiledContext> {
+        crate::provenance::with_note(
+            crate::provenance::for_model(context),
+            self.chat_note.as_deref(),
+        )
     }
 
     /// Set limits for what one tool result, and one round of them, may put in

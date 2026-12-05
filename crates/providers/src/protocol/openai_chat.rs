@@ -508,6 +508,47 @@ where
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
+/// A piece of a reply's `content`: answer text or thinking.
+#[derive(Debug, PartialEq)]
+enum Piece {
+    Text(String),
+    Thinking(String),
+}
+
+/// Splits `content`, a string or a list of typed items (Mistral's thinking shape), skipping unknown item types.
+fn content_pieces(content: Option<serde_json::Value>) -> Vec<Piece> {
+    use serde_json::Value;
+    let items = match content {
+        Some(Value::Array(items)) => items,
+        Some(item) => vec![item],
+        None => Vec::new(),
+    };
+    let piece = |item: Value| match item {
+        Value::String(text) => Some(Piece::Text(text)),
+        Value::Object(mut item) => match item.get("type").and_then(Value::as_str) {
+            Some("text") => text_of(item.remove("text")?).map(Piece::Text),
+            Some("thinking") => text_of(item.remove("thinking")?).map(Piece::Thinking),
+            _ => None,
+        },
+        _ => None,
+    };
+    let filled = |piece: &Piece| !matches!(piece, Piece::Text(text) | Piece::Thinking(text) if text.is_empty());
+    items.into_iter().filter_map(piece).filter(filled).collect()
+}
+
+/// The text in a string, a `{"type":"text"}` item, or a list of either, joined.
+fn text_of(value: serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+    match value {
+        Value::String(text) => Some(text),
+        Value::Object(mut item) if item.get("type").and_then(Value::as_str) == Some("text") => {
+            item.remove("text").and_then(text_of)
+        }
+        Value::Array(items) => Some(items.into_iter().filter_map(text_of).collect()),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize)]
 struct StreamChunk {
     #[serde(default, deserialize_with = "null_as_default")]
@@ -602,16 +643,18 @@ struct StreamChoice {
 
 #[derive(Default, Deserialize)]
 struct Delta {
+    /// A string or a list of typed items; see [`content_pieces`].
     #[serde(default)]
-    content: Option<String>,
+    content: Option<serde_json::Value>,
     #[serde(default)]
     refusal: Option<serde_json::Value>,
-    /// Two spellings, kept apart because an `alias` rejects a server that sends both;
-    /// `reasoning_content` wins when both carry text.
+    /// Separate fields, not `alias`, which rejects a server sending two; the first with text wins.
     #[serde(default)]
     reasoning_content: Option<String>,
     #[serde(default)]
     reasoning: Option<String>,
+    #[serde(default)]
+    reasoning_text: Option<String>,
     #[serde(default, deserialize_with = "null_as_default")]
     tool_calls: Vec<DeltaToolCall>,
 }
@@ -654,14 +697,16 @@ struct CompletionChoice {
 #[derive(Default, Deserialize)]
 struct CompletionMessage {
     #[serde(default)]
-    content: Option<String>,
+    content: Option<serde_json::Value>,
     #[serde(default)]
     refusal: Option<serde_json::Value>,
-    /// See [`Delta`] for why these are two fields and not one `alias`.
+    /// See [`Delta`].
     #[serde(default)]
     reasoning_content: Option<String>,
     #[serde(default)]
     reasoning: Option<String>,
+    #[serde(default)]
+    reasoning_text: Option<String>,
     #[serde(default, deserialize_with = "null_as_default")]
     tool_calls: Vec<CompletionToolCall>,
 }
@@ -768,19 +813,27 @@ pub(crate) fn parse_completion(
         validate_finish_reason(choice.finish_reason.as_deref())?;
         let message = choice.message;
         validate_refusal(message.refusal.as_ref())?;
-        if let Some(reasoning) = message
-            .reasoning_content
-            .or(message.reasoning)
-            .filter(|value| !value.is_empty())
+        let spellings = [
+            message.reasoning_content,
+            message.reasoning,
+            message.reasoning_text,
+        ];
+        if let Some(reasoning) = spellings
+            .into_iter()
+            .flatten()
+            .find(|value| !value.is_empty())
         {
             blocks.push(Block::Reasoning(reasoning));
         }
-        if let Some(content) = message.content.filter(|value| !value.is_empty()) {
-            let mut filter = ThinkTagFilter::default();
-            blocks.extend(filter.feed(&content));
-            if let Some(block) = filter.flush() {
-                blocks.push(block);
+        let mut filter = ThinkTagFilter::default();
+        for piece in content_pieces(message.content) {
+            match piece {
+                Piece::Text(text) => blocks.extend(filter.feed(&text)),
+                Piece::Thinking(text) => blocks.push(Block::Reasoning(text)),
             }
+        }
+        if let Some(block) = filter.flush() {
+            blocks.push(block);
         }
         for (index, tool_call) in message.tool_calls.into_iter().enumerate() {
             let id = tool_call
@@ -862,18 +915,26 @@ pub(crate) fn process_sse_event(
     if let Some(choice) = chunk.choices.into_iter().next() {
         validate_finish_reason(choice.finish_reason.as_deref())?;
         validate_refusal(choice.delta.refusal.as_ref())?;
-        if let Some(reasoning) = choice
-            .delta
-            .reasoning_content
-            .or(choice.delta.reasoning)
-            .filter(|value| !value.is_empty())
+        let delta = choice.delta;
+        let spellings = [
+            delta.reasoning_content,
+            delta.reasoning,
+            delta.reasoning_text,
+        ];
+        if let Some(reasoning) = spellings
+            .into_iter()
+            .flatten()
+            .find(|value| !value.is_empty())
         {
             blocks.push(Block::Reasoning(reasoning));
         }
-        if let Some(content) = choice.delta.content.filter(|value| !value.is_empty()) {
-            blocks.extend(think_filter.feed(&content));
+        for piece in content_pieces(delta.content) {
+            match piece {
+                Piece::Text(text) => blocks.extend(think_filter.feed(&text)),
+                Piece::Thinking(text) => blocks.push(Block::Reasoning(text)),
+            }
         }
-        for tool_call in choice.delta.tool_calls {
+        for tool_call in delta.tool_calls {
             let index = tool_call.index;
             let entry = accum.entry(index).or_default();
             if let Some(id) = tool_call.id.filter(|id| !id.is_empty()) {
@@ -1270,7 +1331,11 @@ impl Wire for Chat {
         ReasoningEffort::ALL
     }
 
-    fn replays_reasoning(&self, profile: &ProviderProfile, refused: kernel::ThinkingFields) -> bool {
+    fn replays_reasoning(
+        &self,
+        profile: &ProviderProfile,
+        refused: kernel::ThinkingFields,
+    ) -> bool {
         crate::reasoning_echo::mode(profile, refused).sends()
     }
 }

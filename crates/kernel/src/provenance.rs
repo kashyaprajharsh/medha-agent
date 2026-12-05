@@ -82,7 +82,10 @@ pub fn for_model(context: &CompiledContext) -> Cow<'_, CompiledContext> {
 }
 
 /// `context` with `note` before its first user message, in both views, never stored.
-pub fn with_note<'a>(context: Cow<'a, CompiledContext>, note: Option<&str>) -> Cow<'a, CompiledContext> {
+pub fn with_note<'a>(
+    context: Cow<'a, CompiledContext>,
+    note: Option<&str>,
+) -> Cow<'a, CompiledContext> {
     let Some(note) = note.filter(|note| !note.is_empty()) else {
         return context;
     };
@@ -90,13 +93,20 @@ pub fn with_note<'a>(context: Cow<'a, CompiledContext>, note: Option<&str>) -> C
     if let Some(first) = context.messages.iter_mut().find(|m| m.role == Role::User) {
         first.content.insert_str(0, note);
     }
-    let first = context.ordered.iter_mut().flatten().find(|m| m.role == Role::User);
+    let first = context
+        .ordered
+        .iter_mut()
+        .flatten()
+        .find(|m| m.role == Role::User);
     if let Some(first) = first {
         match first.parts.first_mut() {
             Some(ContentPart::Text(part)) => part.text.insert_str(0, note),
             _ => first.parts.insert(
                 0,
-                ContentPart::Text(crate::TextPart { text: note.to_owned(), provider_state: Vec::new() }),
+                ContentPart::Text(crate::TextPart {
+                    text: note.to_owned(),
+                    provider_state: Vec::new(),
+                }),
             ),
         }
     }

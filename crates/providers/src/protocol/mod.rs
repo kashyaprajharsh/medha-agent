@@ -81,7 +81,11 @@ pub(crate) trait Wire: Send + Sync {
     fn carries(&self, _effort: ReasoningEffort) -> bool {
         true
     }
-    fn replays_reasoning(&self, _profile: &ProviderProfile, _refused: kernel::ThinkingFields) -> bool {
+    fn replays_reasoning(
+        &self,
+        _profile: &ProviderProfile,
+        _refused: kernel::ThinkingFields,
+    ) -> bool {
         false
     }
 }

@@ -20,10 +20,10 @@ pub(crate) const CALL_STAYED_CUT: &str = "The model's reply was cut off before i
     hit its output length limit), so the incomplete action was not run. Nothing was changed. \
     Send `continue`, ask for the work in smaller steps, or raise max_output_tokens for this model.";
 
-/// Said when a reply reached its limit as one piece of text repeated over and over.
-pub(crate) const REPEATING: &str = "The model fell into repeating the same text until it hit \
-    its output limit, so it was not asked to continue: that would only bring more of it. The \
-    reply was discarded. Send your message again, or switch to another model.";
+/// Said when a reply turned into one piece of text repeated over and over.
+pub(crate) const REPEATING: &str = "The model fell into repeating the same text, so it was \
+    stopped and not asked to continue: that would only bring more of it. The reply was \
+    discarded. Send your message again, or switch to another model.";
 
 /// Said when the limit was reached before any visible text or tool call.
 pub(crate) const NOTHING_WRITTEN: &str = "The model reached its output limit before writing \
@@ -73,6 +73,15 @@ pub(crate) struct CutOff {
     pub tool_call: bool,
     /// Names of the tool calls that had started.
     pub tools: Vec<String>,
+    /// Set when the reply was stopped while it streamed, for going round in a loop.
+    pub looped: Option<Looped>,
+}
+
+/// Which part of a reply went round in a loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Looped {
+    Thinking,
+    Text,
 }
 
 /// Output allowance for retry `round` (from 1) of a cut-off tool call: the

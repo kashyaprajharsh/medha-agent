@@ -705,3 +705,72 @@ fn desktop_forms_share_model_limits_instructions_and_skill_state_with_medha() {
     assert!(emptied["models"].as_array().unwrap().is_empty());
     assert_eq!(emptied["fallback"], json!([]));
 }
+
+#[test]
+fn the_keys_form_lists_only_what_needs_a_key_never_shows_one_and_refuses_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("project");
+    let home = root.path().join("home");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("config.toml"),
+        r#"
+default_model = "cloud"
+
+[models.cloud]
+protocol = "open-ai-chat"
+base_url = "https://api.example.com/v1"
+model = "big"
+auth = "bearer"
+
+[models.local]
+protocol = "open-ai-chat"
+base_url = "http://127.0.0.1:8080/v1"
+model = "small"
+auth = "none"
+"#,
+    )
+    .unwrap();
+    let mut bridge = Bridge::start(&workspace, &home);
+    let cloud = "https://api.example.com/v1";
+    bridge.ok(
+        "settings.keys.set",
+        json!({"group": "model", "id": cloud, "key": "dummy-cloud-key"}),
+    );
+
+    let listed = bridge.ok("settings.keys", json!({}));
+    let models = listed["models"].as_array().unwrap();
+    assert_eq!(models.len(), 1, "{listed}");
+    assert_eq!(models[0]["id"], cloud);
+    assert_eq!(models[0]["label"], "cloud");
+    assert_eq!(models[0]["present"], true);
+    assert_eq!(listed["search"].as_array().unwrap().len(), 2);
+    assert!(!listed.to_string().contains("dummy-cloud-key"), "{listed}");
+
+    for (params, refusal) in [
+        (
+            json!({"group": "model", "id": "https://attacker.example/v1", "key": "k"}),
+            "No saved model uses that endpoint",
+        ),
+        (
+            json!({"group": "search", "id": "duckduckgo", "key": "k"}),
+            "That search provider has no key",
+        ),
+        (
+            json!({"group": "mcp", "id": "nope", "key": "k"}),
+            "MCP server not found",
+        ),
+        (
+            json!({"group": "model", "id": cloud, "key": "  "}),
+            "Paste the key first",
+        ),
+        (
+            json!({"group": "other", "id": "x", "key": "k"}),
+            "Unknown key",
+        ),
+    ] {
+        let reply = bridge.call("settings.keys.set", params.clone());
+        assert_eq!(reply["error"], refusal, "{params}");
+    }
+}

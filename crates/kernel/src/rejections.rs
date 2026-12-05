@@ -133,7 +133,9 @@ pub fn thinking_fields_refused(lower: &str) -> ThinkingFields {
         !lower[..at].chars().next_back().is_some_and(part)
             && !lower[at + len..].chars().next().is_some_and(part)
     };
-    let content = lower.match_indices("reasoning_content").any(|(at, _)| word(at, "reasoning_content".len()));
+    let content = lower
+        .match_indices("reasoning_content")
+        .any(|(at, _)| word(at, "reasoning_content".len()));
     let reasoning = lower.match_indices("reasoning").any(|(at, _)| {
         word(at, "reasoning".len()) && lower[..at].rfind("messages").is_some_and(|m| at - m <= 80)
     });

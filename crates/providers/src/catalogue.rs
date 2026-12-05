@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub(crate) const SCHEMA: u32 = 6;
+pub(crate) const SCHEMA: u32 = 7;
 const API_URL: &str = "https://models.dev/api.json";
 const TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const RETRY: Duration = Duration::from_secs(5 * 60);
@@ -370,8 +370,11 @@ impl Catalogue {
                 // Keep old offline context/prices/capabilities while refreshing.
                 for (id, mut meta) in cache.entries {
                     // What an older cache could not know, the bundle still says.
-                    if let (None, Some(known)) = (&meta.thinking_field, bundled.entries.get(&id)) {
-                        meta.thinking_field = known.thinking_field.clone();
+                    if let Some(known) = bundled.entries.get(&id) {
+                        if meta.thinking_field.is_none() {
+                            meta.thinking_field = known.thinking_field.clone();
+                        }
+                        meta.output = meta.output.or(known.output);
                     }
                     bundled.entries.insert(id, meta);
                 }

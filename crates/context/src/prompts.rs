@@ -47,23 +47,33 @@ pub fn system_identity() -> String {
     render_capabilities(
         &get(SYSTEM_IDENTITY).expect("system prompt is embedded"),
         |_| true,
+        false,
     )
 }
 
 /// Keep capability-specific guidance beside the base prompt, but only send it
-/// when every required tool is exposed. Overrides can use the same markers.
-pub fn system_identity_for_tools(tools: &std::collections::HashSet<String>) -> String {
+/// when every required tool is exposed, and guidance on asking only to the runs
+/// someone can answer. Overrides can use the same markers.
+pub fn system_identity_for_tools(
+    tools: &std::collections::HashSet<String>,
+    unattended: bool,
+) -> String {
     render_capabilities(
         &get(SYSTEM_IDENTITY).expect("system prompt is embedded"),
         |name| tools.contains(name),
+        unattended,
     )
 }
 
-fn render_capabilities(prompt: &str, available: impl Fn(&str) -> bool) -> String {
+fn render_capabilities(prompt: &str, available: impl Fn(&str) -> bool, unattended: bool) -> String {
     prompt
         .lines()
         .filter_map(|line| {
-            if let Some(rest) = line.strip_prefix("<!-- tools:") {
+            if let Some(body) = line.strip_prefix("<!-- attended -->") {
+                (!unattended).then_some(body)
+            } else if let Some(body) = line.strip_prefix("<!-- unattended -->") {
+                unattended.then_some(body)
+            } else if let Some(rest) = line.strip_prefix("<!-- tools:") {
                 let (requirements, body) = rest.split_once(" -->")?;
                 requirements
                     .split(',')

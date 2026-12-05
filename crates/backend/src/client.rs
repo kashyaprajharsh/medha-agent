@@ -25,30 +25,127 @@ pub(crate) const TOO_LARGE: &str = "the answer is too large to send at once";
 #[derive(Clone)]
 pub(crate) struct Client {
     pub(crate) id: u64,
-    out: mpsc::Sender<Arc<str>>,
+    out: mpsc::Sender<Queued>,
     waiting: Arc<AtomicUsize>,
     dropped: CancellationToken,
+    /// The streamed piece last queued, which a next piece of the same kind joins while it is unsent.
+    open_piece: Arc<Mutex<Option<OpenPiece>>>,
+}
+
+/// What waits to be written to a client.
+enum Queued {
+    Line(Arc<str>),
+    /// Taken by the writer when it is written; until then later pieces of the same kind join it.
+    Piece(Arc<Mutex<Option<Piece>>>),
+}
+
+struct Piece {
+    event: Value,
+    bytes: usize,
+}
+
+struct OpenPiece {
+    joins: String,
+    piece: Arc<Mutex<Option<Piece>>>,
+}
+
+/// What a streamed text or reasoning piece may join: one of the same chat, stream, kind and source.
+fn joins(event: &Value) -> Option<String> {
+    let params = &event["params"];
+    let said = &params["frame"]["params"];
+    if params["frame"]["method"] != "event"
+        || !matches!(
+            said["kind"].as_str(),
+            Some("model.text" | "model.reasoning")
+        )
+        || !said["delta"].is_string()
+    {
+        return None;
+    }
+    let mut rest = said.clone();
+    rest.as_object_mut()?.remove("delta");
+    Some(format!(
+        "{}\n{}\n{rest}",
+        params["session"], params["stream"]
+    ))
 }
 
 impl Client {
     /// Never waits: a client that cannot keep up, by frames or by bytes, is
     /// disconnected, and may come back with its cursor.
     pub(crate) fn send(&self, line: Arc<str>) -> bool {
+        let mut open = self.open_piece();
+        // Anything else ends the piece that was open, so nothing is joined across it.
+        *open = None;
         let bytes = line.len();
-        let within = self.waiting.fetch_add(bytes, Ordering::Relaxed) + bytes <= QUEUED_BYTES;
-        let sent = within && self.out.try_send(line).is_ok();
+        let sent = self.room(bytes) && self.out.try_send(Queued::Line(line)).is_ok();
         if !sent {
-            let behind = self.waiting.fetch_sub(bytes, Ordering::Relaxed) - bytes;
-            if !self.dropped.is_cancelled() {
-                tracing::warn!(
-                    client = self.id,
-                    behind_bytes = behind,
-                    "client dropped for falling behind"
-                );
-            }
-            self.dropped.cancel();
+            self.fall_behind(bytes);
         }
         sent
+    }
+
+    /// A chat's event. A text or reasoning piece joins the one before it while that is still
+    /// unsent, so a reply streamed faster than this client reads takes no more frames than it can hold.
+    pub(crate) fn send_event(&self, event: &Value, line: Arc<str>) -> bool {
+        let Some(joins) = joins(event) else {
+            return self.send(line);
+        };
+        let mut open = self.open_piece();
+        if let Some(waiting) = open.as_ref().filter(|open| open.joins == joins) {
+            let mut piece = waiting.piece.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(piece) = piece.as_mut() {
+                let delta = event["params"]["frame"]["params"]["delta"]
+                    .as_str()
+                    .unwrap_or_default();
+                if !self.room(delta.len()) {
+                    self.fall_behind(delta.len());
+                    return false;
+                }
+                if let Value::String(said) = &mut piece.event["params"]["frame"]["params"]["delta"]
+                {
+                    said.push_str(delta);
+                }
+                piece.event["params"]["seq"] = event["params"]["seq"].clone();
+                piece.bytes += delta.len();
+                return true;
+            }
+        }
+        let bytes = line.len();
+        let piece = Arc::new(Mutex::new(Some(Piece {
+            event: event.clone(),
+            bytes,
+        })));
+        let sent = self.room(bytes) && self.out.try_send(Queued::Piece(piece.clone())).is_ok();
+        if !sent {
+            *open = None;
+            self.fall_behind(bytes);
+            return false;
+        }
+        *open = Some(OpenPiece { joins, piece });
+        true
+    }
+
+    fn open_piece(&self) -> std::sync::MutexGuard<'_, Option<OpenPiece>> {
+        self.open_piece
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn room(&self, bytes: usize) -> bool {
+        self.waiting.fetch_add(bytes, Ordering::Relaxed) + bytes <= QUEUED_BYTES
+    }
+
+    fn fall_behind(&self, bytes: usize) {
+        let behind = self.waiting.fetch_sub(bytes, Ordering::Relaxed) - bytes;
+        if !self.dropped.is_cancelled() {
+            tracing::warn!(
+                client = self.id,
+                behind_bytes = behind,
+                "client dropped for falling behind"
+            );
+        }
+        self.dropped.cancel();
     }
 
     /// An answer no client could read is refused in a few words, not sent to break its connection.
@@ -74,21 +171,35 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let (out, mut queued) = mpsc::channel::<Arc<str>>(QUEUE);
+    let (out, mut queued) = mpsc::channel::<Queued>(QUEUE);
     let me = Client {
         id: backend.clients.fetch_add(1, Ordering::Relaxed),
         out,
         waiting: Arc::default(),
         dropped: CancellationToken::new(),
+        open_piece: Arc::default(),
     };
     let writing = tokio::spawn({
         let (dropped, waiting) = (me.dropped.clone(), Arc::clone(&me.waiting));
         async move {
             let writes = async {
-                while let Some(line) = queued.recv().await {
+                while let Some(queued) = queued.recv().await {
+                    let (line, bytes) = match queued {
+                        Queued::Line(line) => {
+                            let bytes = line.len();
+                            (line, bytes)
+                        }
+                        Queued::Piece(piece) => {
+                            let taken = piece.lock().unwrap_or_else(PoisonError::into_inner).take();
+                            let Some(Piece { event, bytes }) = taken else {
+                                continue;
+                            };
+                            (crate::session::line(&event), bytes)
+                        }
+                    };
                     let sent = writer.write_all(line.as_bytes()).await.is_ok()
                         && writer.flush().await.is_ok();
-                    waiting.fetch_sub(line.len(), Ordering::Relaxed);
+                    waiting.fetch_sub(bytes, Ordering::Relaxed);
                     if !sent {
                         break;
                     }
@@ -193,7 +304,7 @@ impl Tied {
             .filter(|start| start.tied)
             .filter_map(|start| start.chat.upgrade())
         {
-            session.close_if_unwatched();
+            session.close_once_its_starter_left();
         }
     }
 

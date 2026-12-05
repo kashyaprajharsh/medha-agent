@@ -65,8 +65,13 @@ impl Learned {
     pub(crate) fn set_thinking_refused(&self, identity: &str, refused: kernel::ThinkingFields) {
         let known = self.thinking_refused(identity);
         self.update(|seen| {
-            let entry = (known.content || refused.content, known.reasoning || refused.reasoning, now());
-            seen.thinking_fields_refused.insert(identity.to_owned(), entry);
+            let entry = (
+                known.content || refused.content,
+                known.reasoning || refused.reasoning,
+                now(),
+            );
+            seen.thinking_fields_refused
+                .insert(identity.to_owned(), entry);
         });
     }
 
@@ -90,7 +95,9 @@ impl Learned {
             // Another session may have learned about other models meanwhile.
             let mut merged = read(path);
             merged.images.extend(std::mem::take(&mut seen.images));
-            merged.thinking_fields_refused.extend(std::mem::take(&mut seen.thinking_fields_refused));
+            merged
+                .thinking_fields_refused
+                .extend(std::mem::take(&mut seen.thinking_fields_refused));
             *seen = merged;
         }
         change(&mut seen);

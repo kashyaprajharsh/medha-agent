@@ -2,7 +2,7 @@
 //! No key leaves one store until every key has arrived in the other.
 
 use super::{
-    Config, KEYRING_SERVICE, credentials_path, key_store_forced, mcp_key_id, mcp_oauth_id,
+    Config, credentials_path, key_store_forced, keychain, mcp_key_id, mcp_oauth_id,
     prefer_keychain, read_credentials_file, sealed, search_cred_id, with_credentials_lock,
     write_credentials_file,
 };
@@ -20,25 +20,21 @@ struct Keychain;
 
 impl Vault for Keychain {
     fn put(&self, id: &str, key: &str) -> Result<()> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, id)?;
-        entry.set_password(key)?;
+        keychain::set(id, key)?;
         // A store that cannot give a key back must not hold the only copy.
-        anyhow::ensure!(entry.get_password()? == key, "the key did not read back");
+        anyhow::ensure!(
+            keychain::get(id)?.as_deref() == Some(key),
+            "the key did not read back"
+        );
         Ok(())
     }
 
     fn get(&self, id: &str) -> Result<Option<String>> {
-        match keyring::Entry::new(KEYRING_SERVICE, id).and_then(|entry| entry.get_password()) {
-            Ok(key) => Ok(Some(key).filter(|key| !key.is_empty())),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        Ok(keychain::get(id)?)
     }
 
     fn forget(&self, id: &str) {
-        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, id) {
-            let _ = entry.delete_credential();
-        }
+        keychain::delete(id);
     }
 }
 

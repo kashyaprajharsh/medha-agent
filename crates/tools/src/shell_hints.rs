@@ -45,8 +45,12 @@ pub(crate) fn asked_on_terminal(output: &str) -> bool {
 }
 
 /// When a failed command wrote to `~/Desktop` or another user folder name, what the model must know: `~` is not the user's.
-pub(crate) fn private_home_folder(output: &str) -> Option<String> {
-    let found = sandbox::exec::private_user_folders_in(output);
+/// Some tools, such as uutils' mkdir, refuse without naming the path, so a `refused` command's own text is read too.
+pub(crate) fn private_home_folder(command: &str, output: &str, refused: bool) -> Option<String> {
+    let mut found = sandbox::exec::private_user_folders_in(output);
+    if found.is_empty() && refused {
+        found = sandbox::exec::private_user_folders_in_command(command);
+    }
     let (private, real) = found.first()?;
     Some(format!(
         "~ in a command is Medha's private home for commands, not the user's home, so {} is not \

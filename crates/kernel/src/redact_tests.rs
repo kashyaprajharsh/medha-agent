@@ -27,12 +27,12 @@ done";
     assert_eq!(
         redacted,
         "\
-using [secret removed] for the call
-token [secret removed] printed
-[secret removed] in a log
-DB_PASSWORD=[secret removed]
-export GITHUB_TOKEN='[secret removed]'
-api.key: [secret removed]
+using [secret hidden by Medha] for the call
+token [secret hidden by Medha] printed
+[secret hidden by Medha] in a log
+DB_PASSWORD=[secret hidden by Medha]
+export GITHUB_TOKEN='[secret hidden by Medha]'
+api.key: [secret hidden by Medha]
 MAX_TOKENS=4096
 CACHE_KEY=/var/cache/app
 PASSWORD_FILE=$HOME/.pw
@@ -40,7 +40,7 @@ API_KEY=changeme
 KEYBOARD=us-international-x
 PWD=/Users/me/projects/demo
 short is not removed
-[secret removed]
+[secret hidden by Medha]
 done"
     );
 }

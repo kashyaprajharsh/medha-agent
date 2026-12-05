@@ -558,20 +558,12 @@ fn a_truncated_installer_runs_nothing() {
 fn an_update_never_writes_over_a_running_medha() {
     let case = TempDir::new().unwrap();
     let link = case.path().join("installed/medha");
-    let sleeper = case.path().join("sleeper");
-    fs::copy(find_command("sleep"), &sleeper).unwrap();
-    // macOS kills a copied system program until it carries its own signature.
-    #[cfg(target_os = "macos")]
-    assert!(
-        Command::new("codesign")
-            .args(["-s", "-", "-f"])
-            .arg(&sleeper)
-            .status()
-            .unwrap()
-            .success()
+    // A copied system `sleep` can pick its tool from its own name, so a script stands in.
+    let sleeper = format!(
+        "#!/bin/sh\nexec {} \"$1\"\n",
+        find_command("sleep").display()
     );
-    let sleeper = fs::read(&sleeper).unwrap();
-    let first = install_version(&case, "v-one", &sleeper);
+    let first = install_version(&case, "v-one", sleeper.as_bytes());
     assert!(first.status.success(), "{}", stderr(&first));
     let mut running = Command::new(&link).arg("30").spawn().unwrap();
 
@@ -581,6 +573,12 @@ fn an_update_never_writes_over_a_running_medha() {
     let _ = running.wait();
     assert!(second.status.success(), "{}", stderr(&second));
     assert!(still_running, "installing stopped the running medha");
+    let running_file = case.path().join(".local/lib/medha/versions/v-one/medha");
+    assert_eq!(
+        fs::read_to_string(running_file).unwrap(),
+        sleeper,
+        "installing wrote over the running medha's file"
+    );
     assert_eq!(fs::read(&link).unwrap(), b"two");
     assert!(
         fs::symlink_metadata(&link)

@@ -50,7 +50,7 @@ fn measure_real_project_refresh() {
         .filter(|entry| entry.path().join("SKILL.md").is_file())
         .count();
     assert!(packages >= 3, "benchmark needs several real skill packages");
-    let mut prefix = context::identity::system_prompt_for_tools(None, &known);
+    let mut prefix = context::identity::system_prompt_for_tools(None, &known, false);
     prefix.push_str(&format!(
         "\n\nEnvironment:\n- Workspace: {}",
         repo.display()

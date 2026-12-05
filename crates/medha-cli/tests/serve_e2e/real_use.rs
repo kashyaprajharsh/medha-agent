@@ -604,18 +604,131 @@ async fn a_command_result_tells_the_model_how_long_it_ran() {
     );
 }
 
-/// A wait longer than the shell allows is capped at the longest one and says only that, never a wait that did not happen.
+/// In a chat a wait longer than 30 s is capped there and says only that, never a wait that did not happen.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_shell_wait_past_the_maximum_runs_at_the_maximum_and_says_so() {
+async fn a_shell_wait_past_the_chat_maximum_runs_at_the_maximum_and_says_so() {
     let world = World::new();
     let backend = world.backend();
     let mut client = backend.connect().await;
     let chat = client.open(&world.folder("long-wait")).await;
     let call = json!({"command": "echo done-at-once", "network": false, "timeout_s": 900});
     let raw = scripted(&mut client, &world, &chat, &[format!("shell_exec {call}")]).await;
-    assert!(raw.contains("wait limit capped at 600 s"), "the cap was not named: {raw}");
-    assert!(!raw.contains("this waited"), "a command that finished at once was said to wait: {raw}");
+    assert!(
+        raw.contains("wait limit capped at 30 s"),
+        "the cap was not named: {raw}"
+    );
+    assert!(
+        !raw.contains("this waited"),
+        "a command that finished at once was said to wait: {raw}"
+    );
     assert!(!raw.contains("must be an integer"), "{raw}");
+}
+
+/// In a chat a long wait asked for still returns after 30 s, with the command running on in the background.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_long_wait_asked_in_a_chat_returns_after_30_seconds_and_the_command_runs_on() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let folder = world.folder("long-check");
+    let chat = client.open(&folder).await;
+    let call =
+        json!({"command": "sleep 40; touch finished.txt", "network": false, "timeout_s": 600});
+    let started = std::time::Instant::now();
+    let raw = scripted(&mut client, &world, &chat, &[format!("shell_exec {call}")]).await;
+    assert!(
+        started.elapsed() < Duration::from_secs(38),
+        "the call waited past 30 s: {:?}",
+        started.elapsed()
+    );
+    assert!(
+        raw.contains("keeps going in the background"),
+        "it was not handed over: {raw}"
+    );
+    assert!(
+        !folder.join("finished.txt").exists(),
+        "the command ended before the call returned"
+    );
+    tokio::time::sleep(Duration::from_secs(15)).await;
+    assert!(
+        folder.join("finished.txt").exists(),
+        "the command was stopped instead of running on"
+    );
+}
+
+/// The requests a turn sent after its script ran, and how many carried the still-running reminder.
+#[cfg(unix)]
+async fn reminders_after(client: &mut Client, world: &World, chat: &str, call: Value) -> usize {
+    client
+        .send(chat, &format!("SCRIPT\nshell_exec {call}"))
+        .await;
+    loop {
+        let (_, frame) = client
+            .until(|frame| frame["method"] == "approval" || kind(frame, "turn.done"))
+            .await;
+        if frame["method"] != "approval" {
+            break;
+        }
+        let gate = json!({"gate_id": frame["params"]["gate_id"], "approve": true});
+        client.ask("approval.respond", Some(chat), gate).await;
+    }
+    std::iter::from_fn(|| world.provider.seen.try_recv().ok())
+        .filter(|sent| last_user(sent).contains("Still running in the background"))
+        .count()
+}
+
+/// A model that ends its turn while a command it waited on still runs is reminded once; one started
+/// in the background on purpose is not.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ending_a_turn_while_a_handed_over_command_runs_reminds_the_model_once() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("handed-over")).await;
+    let waited = json!({"command": "sleep 20", "network": false, "timeout_s": 1});
+    assert_eq!(reminders_after(&mut client, &world, &chat, waited).await, 1);
+
+    let other = client.open(&world.folder("on-purpose")).await;
+    let server = json!({"command": "sleep 20", "network": false, "background": true});
+    assert_eq!(
+        reminders_after(&mut client, &world, &other, server).await,
+        0
+    );
+}
+
+/// The model is told a chat wait is at most 30 s and that a command running past it is not stopped,
+/// and that one check on a task waits at most 300 s.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_model_is_told_the_wait_limits() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("limits")).await;
+    client.send(&chat, "Hi").await;
+    client.until(|frame| kind(frame, "turn.done")).await;
+    let sent: Vec<Value> = std::iter::from_fn(|| world.provider.seen.try_recv().ok()).collect();
+    let tools = sent[0]["tools"].as_array().unwrap();
+    let schema = |part: &str| {
+        tools
+            .iter()
+            .find(|tool| {
+                tool["function"]["name"]
+                    .as_str()
+                    .is_some_and(|name| name.contains(part))
+            })
+            .map(|tool| tool["function"]["parameters"].clone())
+            .unwrap_or_else(|| panic!("no {part} tool: {tools:?}"))
+    };
+    let timeout = schema("exec")["properties"]["timeout_s"]["description"].to_string();
+    assert!(
+        timeout.contains("at most 30")
+            && timeout.contains("not stopped")
+            && timeout.contains("task.output"),
+        "the wait is not explained: {timeout}"
+    );
+    assert_eq!(schema("output")["properties"]["wait_s"]["maximum"], 300);
 }
 
 /// A process a command leaves running outlives it and is named, even when its shell still holds the
@@ -636,17 +749,34 @@ async fn a_process_left_running_outlives_its_command_and_a_writer_into_its_outpu
     let calls = [kept, served, writer].map(|call| format!("shell_exec {call}"));
     let raw = scripted(&mut client, &world, &chat, &calls).await;
     let messages: Value = serde_json::from_str(&raw).unwrap();
-    let results: Vec<&str> = messages.as_array().unwrap().iter()
-        .filter(|m| m["role"] == "tool").filter_map(|m| m["content"].as_str()).collect();
+    let results: Vec<&str> = messages
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .filter_map(|m| m["content"].as_str())
+        .collect();
     for result in &results[..2] {
-        assert!(result.contains("still running") && result.contains("sleep"), "the process left running was not named: {result}");
+        assert!(
+            result.contains("still running") && result.contains("sleep"),
+            "the process left running was not named: {result}"
+        );
     }
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     let _ = std::fs::remove_file(folder.join("alive.txt"));
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-    assert!(folder.join("kept.txt").exists(), "a redirected process was stopped with its command");
-    assert!(folder.join("served.txt").exists(), "a process whose shell held the output was stopped with its command");
-    assert!(!folder.join("alive.txt").exists(), "a process writing into a closed output kept running");
+    assert!(
+        folder.join("kept.txt").exists(),
+        "a redirected process was stopped with its command"
+    );
+    assert!(
+        folder.join("served.txt").exists(),
+        "a process whose shell held the output was stopped with its command"
+    );
+    assert!(
+        !folder.join("alive.txt").exists(),
+        "a process writing into a closed output kept running"
+    );
 }
 
 /// Each task's status, by id, as `task.output` lists them for the model.
@@ -654,12 +784,27 @@ async fn a_process_left_running_outlives_its_command_and_a_writer_into_its_outpu
 async fn task_statuses(client: &mut Client, world: &World, chat: &str) -> Value {
     let raw = scripted(client, world, chat, &["task_output {}".to_owned()]).await;
     let messages: Value = serde_json::from_str(&raw).unwrap();
-    let listed: Value = messages.as_array().unwrap().iter().rev().find(|m| m["role"] == "tool")
-        .and_then(|m| m["content"].as_str()).and_then(|text| serde_json::from_str(text).ok())
+    let listed: Value = messages
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|m| m["role"] == "tool")
+        .and_then(|m| m["content"].as_str())
+        .and_then(|text| serde_json::from_str(text).ok())
         .unwrap_or_else(|| panic!("no task list: {raw}"));
-    listed["tasks"].as_array().into_iter().flatten()
-        .map(|task| (task["task_id"].as_str().unwrap_or_default().to_owned(), task["status"].clone()))
-        .collect::<serde_json::Map<_, _>>().into()
+    listed["tasks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|task| {
+            (
+                task["task_id"].as_str().unwrap_or_default().to_owned(),
+                task["status"].clone(),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 /// A backend that stops in order stops every ordinary task, not just some, and leaves a kept one running.
@@ -672,7 +817,8 @@ async fn a_backend_stop_ends_every_ordinary_task_and_keeps_a_kept_one() {
     let mut client = backend.connect().await;
     let chat = client.open(&folder).await;
     let task = |name: &str, keep: bool| json!({"command": format!("sleep 30; touch {name}"), "background": true, "keep_running": keep, "network": false});
-    let starts = [task("a", false), task("b", false), task("c", true)].map(|call| format!("shell_exec {call}"));
+    let starts = [task("a", false), task("b", false), task("c", true)]
+        .map(|call| format!("shell_exec {call}"));
     scripted(&mut client, &world, &chat, &starts).await;
     drop(client);
     backend.stop_in_order();
@@ -680,10 +826,28 @@ async fn a_backend_stop_ends_every_ordinary_task_and_keeps_a_kept_one() {
     let backend = world.backend();
     let mut client = reopen(&backend, &folder, &chat).await;
     let statuses = task_statuses(&mut client, &world, &chat).await;
-    assert_ne!(statuses["t1"], "running", "an ordinary task outlived a normal stop: {statuses}");
-    assert_ne!(statuses["t2"], "running", "an ordinary task outlived a normal stop: {statuses}");
-    assert_eq!(statuses["t3"], "running", "a kept task ended with a normal stop: {statuses}");
-    scripted(&mut client, &world, &chat, &[format!("task_control {}", json!({"op": "kill", "task_id": "t3"}))]).await;
+    assert_ne!(
+        statuses["t1"], "running",
+        "an ordinary task outlived a normal stop: {statuses}"
+    );
+    assert_ne!(
+        statuses["t2"], "running",
+        "an ordinary task outlived a normal stop: {statuses}"
+    );
+    assert_eq!(
+        statuses["t3"], "running",
+        "a kept task ended with a normal stop: {statuses}"
+    );
+    scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[format!(
+            "task_control {}",
+            json!({"op": "kill", "task_id": "t3"})
+        )],
+    )
+    .await;
 }
 
 /// A chat closed by its last viewer stops its ordinary tasks; one asked to keep running stays listed and stoppable.
@@ -694,22 +858,79 @@ async fn a_kept_task_outlives_its_chat_closing_and_can_still_be_stopped() {
     let folder = world.folder("kept");
     let backend = world.backend();
     let mut client = backend.connect().await;
-    let made = client.ask("session.create", None, json!({"folder": folder, "ends_with_client": true})).await;
-    let chat = made["result"]["session"].as_str().unwrap_or_else(|| panic!("{made}")).to_owned();
-    client.ask("session.attach", Some(&chat), json!({"after": 0})).await;
+    let made = client
+        .ask(
+            "session.create",
+            None,
+            json!({"folder": folder, "ends_with_client": true}),
+        )
+        .await;
+    let chat = made["result"]["session"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{made}"))
+        .to_owned();
+    client
+        .ask("session.attach", Some(&chat), json!({"after": 0}))
+        .await;
     let kept = json!({"command": "sleep 30; touch kept", "background": true, "keep_running": true, "network": false});
     let plain = json!({"command": "sleep 30; touch plain", "background": true, "network": false});
-    let told = scripted(&mut client, &world, &chat, &[format!("shell_exec {kept}"), format!("shell_exec {plain}")]).await;
-    assert!(told.contains("keeps running after this chat closes"), "the model was not told the task is kept: {told}");
+    let told = scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[format!("shell_exec {kept}"), format!("shell_exec {plain}")],
+    )
+    .await;
+    assert!(
+        told.contains("keeps running after this chat closes"),
+        "the model was not told the task is kept: {told}"
+    );
     drop(client);
-    // The chat ends once its last viewer has gone.
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    // The chat ends once its last viewer has gone; a busy machine takes longer to notice.
+    let mut watcher = backend.connect().await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while watcher.ask("session.list", None, json!({})).await["result"]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|listed| listed["session"] == chat.as_str())
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the chat did not end once its last viewer left"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(watcher);
 
     let mut client = reopen(&backend, &folder, &chat).await;
-    let statuses = task_statuses(&mut client, &world, &chat).await;
-    assert_eq!(statuses["t1"], "running", "the kept task ended with its chat: {statuses}");
-    assert_ne!(statuses["t2"], "running", "an ordinary task outlived its chat: {statuses}");
-    scripted(&mut client, &world, &chat, &[format!("task_control {}", json!({"op": "kill", "task_id": "t1"}))]).await;
+    // A task found again is checked once a second, so its end shows within a few.
+    let mut statuses = task_statuses(&mut client, &world, &chat).await;
+    for _ in 0..5 {
+        if statuses["t2"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        statuses = task_statuses(&mut client, &world, &chat).await;
+    }
+    assert_eq!(
+        statuses["t1"], "running",
+        "the kept task ended with its chat: {statuses}"
+    );
+    assert_ne!(
+        statuses["t2"], "running",
+        "an ordinary task outlived its chat: {statuses}"
+    );
+    scripted(
+        &mut client,
+        &world,
+        &chat,
+        &[format!(
+            "task_control {}",
+            json!({"op": "kill", "task_id": "t1"})
+        )],
+    )
+    .await;
     // A task found again is checked once a second, so its end shows within a few.
     let mut statuses = task_statuses(&mut client, &world, &chat).await;
     for _ in 0..5 {
@@ -719,7 +940,10 @@ async fn a_kept_task_outlives_its_chat_closing_and_can_still_be_stopped() {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         statuses = task_statuses(&mut client, &world, &chat).await;
     }
-    assert_ne!(statuses["t1"], "running", "the kept task could not be stopped later: {statuses}");
+    assert_ne!(
+        statuses["t1"], "running",
+        "the kept task could not be stopped later: {statuses}"
+    );
 }
 
 /// A chat model with no reply limit set is sent the default cap, lowered to what its window has left.
@@ -733,7 +957,11 @@ async fn a_chat_model_with_no_reply_limit_set_is_sent_the_default_cap_within_its
     first_message(&mut client, &chat).await;
     // The test server reports a 128,000-token window, room for the whole default.
     let sent = last_sent(&world);
-    assert_eq!(sent["max_tokens"], 32_000, "the default reply cap was not sent: {}", sent["max_tokens"]);
+    assert_eq!(
+        sent["max_tokens"], 32_000,
+        "the default reply cap was not sent: {}",
+        sent["max_tokens"]
+    );
 
     let profile = json!({"protocol": "open-ai-chat", "base_url": world.provider.url,
         "model": "test-model", "auth": "none", "max_ctx": 32768});
@@ -742,9 +970,42 @@ async fn a_chat_model_with_no_reply_limit_set_is_sent_the_default_cap_within_its
     client.about(&folder, save).await.expect("a model is saved");
     let small = client.open(&folder).await;
     first_message(&mut client, &small).await;
-    let cap = last_sent(&world)["max_tokens"].as_u64().unwrap_or_else(|| panic!("no reply cap was sent"));
+    let cap = last_sent(&world)["max_tokens"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("no reply cap was sent"));
     // Less than the default by at least the prompt and a margin, more than a fixed share of the window.
-    assert!(cap > 32_768 / 4 && cap <= 32_768 - 4_096, "the reply cap was not what the window has left: {cap}");
+    assert!(
+        cap > 32_768 / 4 && cap <= 32_768 - 4_096,
+        "the reply cap was not what the window has left: {cap}"
+    );
+}
+
+/// A chat model whose own reply limit the catalogue knows is sent that limit, not the fallback.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_model_is_sent_its_own_reply_limit_when_the_catalogue_knows_it() {
+    let world = World::new();
+    std::fs::create_dir_all(world.home()).unwrap();
+    let fetched = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let snapshot = json!({"schema_version": 4, "fetched_at_unix": fetched,
+        "entries": {"test-model": {"context": 128000, "output": 64000}}});
+    std::fs::write(
+        world.home().join("models_dev_cache.json"),
+        snapshot.to_string(),
+    )
+    .unwrap();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&world.folder("own-limit")).await;
+    first_message(&mut client, &chat).await;
+    let sent = last_sent(&world);
+    assert_eq!(
+        sent["max_tokens"], 64_000,
+        "the model's own reply limit was not sent: {}",
+        sent["max_tokens"]
+    );
 }
 
 /// A command's result names it by its first line, so a long command is not sent back to the model twice.
@@ -759,11 +1020,25 @@ async fn a_long_command_comes_back_named_by_its_first_line_not_in_full() {
     let call = json!({"command": command, "network": false});
     let raw = scripted(&mut client, &world, &chat, &[format!("shell_exec {call}")]).await;
     let messages: Value = serde_json::from_str(&raw).unwrap();
-    let result = messages.as_array().unwrap().iter().find(|m| m["role"] == "tool")
-        .and_then(|m| m["content"].as_str()).unwrap_or_else(|| panic!("no tool result: {raw}"));
-    assert!(result.starts_with("$ cat > note.txt <<'EOF'"), "the result did not name its command: {result}");
-    assert!(result.contains("written"), "the command did not run: {result}");
-    assert!(!result.contains(body), "the command's body was sent back in its result: {result}");
+    let result = messages
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .and_then(|m| m["content"].as_str())
+        .unwrap_or_else(|| panic!("no tool result: {raw}"));
+    assert!(
+        result.starts_with("$ cat > note.txt <<'EOF'"),
+        "the result did not name its command: {result}"
+    );
+    assert!(
+        result.contains("written"),
+        "the command did not run: {result}"
+    );
+    assert!(
+        !result.contains(body),
+        "the command's body was sent back in its result: {result}"
+    );
 }
 
 /// A plan step in a state the plan cannot show is refused with the states it can, never stored as another state.
@@ -775,8 +1050,14 @@ async fn a_plan_step_in_an_unknown_state_is_refused_not_rewritten() {
     let chat = client.open(&world.folder("plan-states")).await;
     let plan = json!({"steps": [{"title": "build", "status": "completed"}, {"title": "deploy", "status": "blocked"}]});
     let raw = scripted(&mut client, &world, &chat, &[format!("update_plan {plan}")]).await;
-    assert!(raw.contains("pending, in_progress or completed"), "the allowed states were not named: {raw}");
-    assert!(!raw.contains(r#"\"status\":\"pending\""#), "the blocked step was stored as pending: {raw}");
+    assert!(
+        raw.contains("pending, in_progress or completed"),
+        "the allowed states were not named: {raw}"
+    );
+    assert!(
+        !raw.contains(r#"\"status\":\"pending\""#),
+        "the blocked step was stored as pending: {raw}"
+    );
 }
 
 /// The tool descriptions the model receives match what each tool does and the prompt's checking rule.
@@ -789,7 +1070,10 @@ async fn tool_descriptions_match_what_the_tools_do() {
     first_message(&mut client, &chat).await;
     let sent = last_sent(&world);
     let described = |name: &str| {
-        sent["tools"].as_array().into_iter().flatten()
+        sent["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
             .find(|tool| tool["function"]["name"] == name)
             .and_then(|tool| tool["function"]["description"].as_str())
             .unwrap_or_else(|| panic!("no {name} tool was offered"))
@@ -797,12 +1081,21 @@ async fn tool_descriptions_match_what_the_tools_do() {
     };
     let control = described("task_control");
     for op in ["kill", "remove", "write", "submit", "close"] {
-        assert!(control.contains(&format!("\"{op}\"")), "task.control does not describe `{op}`: {control}");
+        assert!(
+            control.contains(&format!("\"{op}\"")),
+            "task.control does not describe `{op}`: {control}"
+        );
     }
     let spawn = described("agent_spawn");
-    assert!(spawn.contains("unless `fork`"), "a forked child does see the conversation: {spawn}");
+    assert!(
+        spawn.contains("unless `fork`"),
+        "a forked child does see the conversation: {spawn}"
+    );
     let diagnostics = described("diagnostics");
-    assert!(!diagnostics.contains("before calling it done"), "conflicts with the smallest-check rule: {diagnostics}");
+    assert!(
+        !diagnostics.contains("before calling it done"),
+        "conflicts with the smallest-check rule: {diagnostics}"
+    );
 }
 
 /// A call to a misnamed shell tool is told which offered tool to use.
@@ -1270,13 +1563,24 @@ async fn a_reply_streamed_in_thousands_of_pieces_keeps_the_chat_alive() {
     let mut client = backend.connect().await;
     let chat = client.open(&world.folder("burst")).await;
     client.send(&chat, "BURST 6000").await;
-    let (_, end) = client
-        .until(|frame| kind(frame, "turn.done") || frame["method"] == "session.ended")
-        .await;
+    // The app reads nothing while the reply streams, as a busy one does.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let mut text = String::new();
+    let end = loop {
+        let (_, frame) = client.event().await;
+        if kind(&frame, "model.text") {
+            text.push_str(frame["params"]["delta"].as_str().unwrap());
+        }
+        if kind(&frame, "turn.done") || frame["method"] == "session.ended" {
+            break frame;
+        }
+    };
     assert_ne!(
         end["method"], "session.ended",
         "the chat ended mid-reply: {end}"
     );
+    let streamed: String = (0..6000).map(|i| format!("{i} ")).collect();
+    assert_eq!(text, streamed, "the reply did not arrive whole");
     client.send(&chat, "Hi").await;
     client.until(|frame| kind(frame, "turn.done")).await;
 }
@@ -1541,6 +1845,29 @@ async fn a_copy_to_the_private_homes_desktop_fails_and_names_the_users_own() {
     );
 }
 
+/// A refusal whose error names no path, as uutils' mkdir prints it, still names the user's own Desktop from the command.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pathless_refusal_still_names_the_users_own_desktop_from_the_command() {
+    let world = World::new();
+    let os_home = world.folder("os-home");
+    let backend = world.backend_in(&[("HOME", os_home.to_str().unwrap())]);
+    let mut client = backend.connect().await;
+    let folder = world.folder("project");
+    let chat = client.open(&folder).await;
+    let copy = json!({"command": "mkdir -p ~/Desktop/campaign 2>/dev/null || { echo 'mkdir: Permission denied' >&2; exit 1; }",
+        "network": false});
+    scripted(&mut client, &world, &chat, &[format!("shell_exec {copy}")]).await;
+    let refused = result_of(&world, &chat, 0).await;
+    let real = os_home.join("Desktop").display().to_string();
+    assert!(
+        refused["payload"]["sandbox_blocked"]
+            .as_str()
+            .is_some_and(|note| note.contains(&real)),
+        "the note did not name the user's own Desktop: {refused}"
+    );
+}
+
 /// A command that changes folder itself names no refused folder, and is told to use workdir so the next refusal can.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1585,7 +1912,12 @@ fn scratch_in(body: &Value) -> String {
         .unwrap_or_else(|| panic!("no user message: {body}"));
     let text = match &first["content"] {
         Value::String(text) => text.clone(),
-        parts => parts.as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect(),
+        parts => parts
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|part| part["text"].as_str())
+            .collect(),
     };
     let (_, rest) = text
         .split_once("Scratch folder: ")
@@ -1618,7 +1950,11 @@ async fn sent_for(client: &mut Client, world: &World, chat: &str, text: &str) ->
 fn calling_turn(body: &Value) -> Value {
     body["messages"]
         .as_array()
-        .and_then(|messages| messages.iter().find(|m| m["role"] == "assistant" && m.get("tool_calls").is_some()))
+        .and_then(|messages| {
+            messages
+                .iter()
+                .find(|m| m["role"] == "assistant" && m.get("tool_calls").is_some())
+        })
         .cloned()
         .unwrap_or_else(|| panic!("no assistant tool call was sent back: {body}"))
 }
@@ -1631,9 +1967,18 @@ async fn an_unlisted_models_thinking_goes_back_with_the_request_after_its_tool_c
     let backend = world.backend();
     let mut client = backend.connect().await;
     let chat = client.open(&folder).await;
-    let sent = sent_for(&mut client, &world, &chat, "THINK compare the totals `echo ran`").await;
+    let sent = sent_for(
+        &mut client,
+        &world,
+        &chat,
+        "THINK compare the totals `echo ran`",
+    )
+    .await;
     let turn = calling_turn(sent.last().expect("no request after the tool call"));
-    assert_eq!(turn["reasoning_content"], "plan: compare the totals `echo ran`", "{turn}");
+    assert_eq!(
+        turn["reasoning_content"], "plan: compare the totals `echo ran`",
+        "{turn}"
+    );
 }
 
 /// A server that refuses both thinking fields, one per refusal, gets each left out in turn and neither again.
@@ -1645,10 +1990,20 @@ async fn a_server_that_refuses_the_thinking_field_is_sent_none_from_then_on() {
     let mut client = backend.connect().await;
     let chat = client.open(&folder).await;
     let first = sent_for(&mut client, &world, &chat, "THINK STRICT_SERVER `echo ran`").await;
-    assert_eq!(first.len(), 4, "expected: the call, the refused follow-up, two retries: {first:?}");
-    assert!(calling_turn(&first[1]).get("reasoning_content").is_some(), "the thinking was never offered");
+    assert_eq!(
+        first.len(),
+        4,
+        "expected: the call, the refused follow-up, two retries: {first:?}"
+    );
+    assert!(
+        calling_turn(&first[1]).get("reasoning_content").is_some(),
+        "the thinking was never offered"
+    );
     let retried = calling_turn(&first[3]);
-    assert!(retried.get("reasoning_content").is_none() && retried.get("reasoning").is_none(), "{retried}");
+    assert!(
+        retried.get("reasoning_content").is_none() && retried.get("reasoning").is_none(),
+        "{retried}"
+    );
     let next = sent_for(&mut client, &world, &chat, "STRICT_SERVER again").await;
     assert_eq!(next.len(), 1, "a refused field was tried again: {next:?}");
 }
@@ -1664,10 +2019,21 @@ async fn a_refused_thinking_field_goes_and_the_one_the_server_reads_stays() {
     let mut client = backend.connect().await;
     let chat = client.open(&folder).await;
     let first = sent_for(&mut client, &world, &chat, "THINK PICKY_SERVER `echo ran`").await;
-    assert_eq!(first.len(), 3, "expected: the call, the refused follow-up, one retry: {first:?}");
-    assert_eq!(first[1].get("reasoning_effort"), first[2].get("reasoning_effort"), "the reasoning setting changed");
+    assert_eq!(
+        first.len(),
+        3,
+        "expected: the call, the refused follow-up, one retry: {first:?}"
+    );
+    assert_eq!(
+        first[1].get("reasoning_effort"),
+        first[2].get("reasoning_effort"),
+        "the reasoning setting changed"
+    );
     let retried = calling_turn(&first[2]);
-    assert_eq!(retried["reasoning_content"], "plan: PICKY_SERVER `echo ran`", "{retried}");
+    assert_eq!(
+        retried["reasoning_content"], "plan: PICKY_SERVER `echo ran`",
+        "{retried}"
+    );
     assert!(retried.get("reasoning").is_none(), "{retried}");
     drop(client);
     drop(backend);
@@ -1675,9 +2041,16 @@ async fn a_refused_thinking_field_goes_and_the_one_the_server_reads_stays() {
     let backend = world.backend();
     let mut client = reopen(&backend, &folder, &chat).await;
     let next = sent_for(&mut client, &world, &chat, "PICKY_SERVER again").await;
-    assert_eq!(next.len(), 1, "the refused field was sent again after a restart: {next:?}");
+    assert_eq!(
+        next.len(),
+        1,
+        "the refused field was sent again after a restart: {next:?}"
+    );
     let kept = calling_turn(&next[0]);
-    assert!(kept.get("reasoning_content").is_some() && kept.get("reasoning").is_none(), "{kept}");
+    assert!(
+        kept.get("reasoning_content").is_some() && kept.get("reasoning").is_none(),
+        "{kept}"
+    );
 }
 
 /// Every new chat in a workspace sends the same system prompt, so a server reuses it and the tools after it.
@@ -1697,7 +2070,11 @@ async fn new_chats_in_one_workspace_send_the_same_system_prompt_and_each_its_own
         one["messages"][0]["content"], two["messages"][0]["content"],
         "two new chats sent different system prompts"
     );
-    assert_ne!(scratch_in(&one), scratch_in(&two), "two chats were given one scratch folder");
+    assert_ne!(
+        scratch_in(&one),
+        scratch_in(&two),
+        "two chats were given one scratch folder"
+    );
 }
 
 /// A page written in the chat's scratch folder is handed over with that folder, so its own files can be shown;

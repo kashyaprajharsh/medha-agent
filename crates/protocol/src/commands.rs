@@ -38,7 +38,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ),
     (
         "/search",
-        "choose a web-search provider and key; keyless DuckDuckGo is the default",
+        "choose a web-search provider and key; keyless search is the default",
     ),
     (
         "/mode",

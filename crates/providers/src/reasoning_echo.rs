@@ -23,7 +23,12 @@ const STRICT_HOSTS: [&str; 5] = [
 
 /// Models that refuse a tool-call turn sent back without its thinking.
 const PADDED_MODELS: [&str; 2] = ["deepseek", "mimo"];
-const PADDED_HOSTS: [&str; 4] = ["api.deepseek.com", "api.kimi.com", "moonshot.ai", "moonshot.cn"];
+const PADDED_HOSTS: [&str; 4] = [
+    "api.deepseek.com",
+    "api.kimi.com",
+    "moonshot.ai",
+    "moonshot.cn",
+];
 
 /// How earlier assistant turns carry their thinking.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,8 +42,16 @@ pub(crate) struct Echo {
 }
 
 impl Echo {
-    pub(crate) const OFF: Echo = Echo { content: false, reasoning: false, pad: false };
-    pub(crate) const PADDED: Echo = Echo { content: true, reasoning: false, pad: true };
+    pub(crate) const OFF: Echo = Echo {
+        content: false,
+        reasoning: false,
+        pad: false,
+    };
+    pub(crate) const PADDED: Echo = Echo {
+        content: true,
+        reasoning: false,
+        pad: true,
+    };
 
     pub(crate) fn sends(self) -> bool {
         self.content || self.reasoning
@@ -55,7 +68,13 @@ pub(crate) fn mode(profile: &ProviderProfile, refused: kernel::ThinkingFields) -
         .ok()
         .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
         .unwrap_or_default();
-    decided(profile.reasoning_echo, &host, &profile.model, refused, listed)
+    decided(
+        profile.reasoning_echo,
+        &host,
+        &profile.model,
+        refused,
+        listed,
+    )
 }
 
 /// The person's setting wins; then strict hosts, models that demand it, and the default. A field
@@ -79,7 +98,11 @@ fn decided(
         {
             Echo::PADDED
         }
-        None => Echo { content: true, reasoning: local(host), pad: false },
+        None => Echo {
+            content: true,
+            reasoning: local(host),
+            pad: false,
+        },
     };
     if set.is_some() {
         return wanted;
@@ -99,10 +122,15 @@ fn local(host: &str) -> bool {
     }
     match host.parse::<std::net::IpAddr>() {
         Ok(std::net::IpAddr::V4(ip)) => {
-            ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.is_unspecified()
                 || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
         }
-        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00,
+        Ok(std::net::IpAddr::V6(ip)) => {
+            ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00
+        }
         Err(_) => !host.is_empty() && !host.contains('.'),
     }
 }

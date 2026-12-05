@@ -135,7 +135,7 @@ async fn a_chat_with_nobody_to_answer_denies_at_once_and_says_why() {
         "the denial waited"
     );
 
-    // A question is not left waiting an hour either; the model is told no one can answer.
+    // A question is not offered, and one asked anyway is answered at once, never left waiting.
     let question = json!({"questions": [{"question": "Which file?", "options": [{"label": "a"}, {"label": "b"}]}]});
     let steps = [format!("clarify {question}")];
     let asked = scripted(&mut client, &world, &chat, &steps);
@@ -143,7 +143,49 @@ async fn a_chat_with_nobody_to_answer_denies_at_once_and_says_why() {
         .await
         .expect("the question waited for an answer");
     assert!(
-        sent.contains("no interactive user is available"),
-        "the model was not told no one can answer: {sent}"
+        sent.contains("tool_unavailable") && sent.contains("do not retry"),
+        "the model was not told the question cannot be asked: {sent}"
+    );
+}
+
+/// With nobody to answer, the model is not offered questions and is told to decide by itself.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_with_nobody_to_answer_offers_no_questions_and_says_so() {
+    let world = World::new();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let (_, chat) = unattended(&world, &mut client, "unattended").await;
+    client.send(&chat, "hello").await;
+    client.until(|frame| kind(frame, "turn.done")).await;
+    let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
+    let tools = super::offered(&sent);
+    assert!(!tools.contains(&"clarify".to_owned()), "{tools:?}");
+    let system = sent["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(
+        system.contains("No one can answer questions during this run")
+            && !system.contains("Ask when a choice is consequential"),
+        "{system}"
+    );
+}
+
+/// A person who turned questions off is still there: they are not said to be absent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn turning_questions_off_does_not_say_no_one_is_there() {
+    let world = World::new();
+    let folder = world.folder("no-questions");
+    std::fs::write(folder.join("medha.lock"), "[tools]\ndeny = [\"clarify\"]\n").unwrap();
+    let backend = world.backend();
+    let mut client = backend.connect().await;
+    let chat = client.open(&folder).await;
+    client.send(&chat, "hello").await;
+    client.until(|frame| kind(frame, "turn.done")).await;
+    let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
+    let tools = super::offered(&sent);
+    assert!(!tools.contains(&"clarify".to_owned()), "{tools:?}");
+    let system = sent["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(
+        system.contains("Ask when a choice is consequential")
+            && !system.contains("No one can answer questions during this run"),
+        "{system}"
     );
 }

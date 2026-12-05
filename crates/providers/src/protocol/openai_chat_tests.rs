@@ -5,8 +5,12 @@ fn build_chat_messages(
     canonical_to_wire: &HashMap<&str, &str>,
 ) -> Vec<ChatMessage> {
     let ordered: Vec<_> = messages.iter().map(kernel::Message::ordered).collect();
-    lower_chat_messages(&ordered, canonical_to_wire, crate::reasoning_echo::Echo::OFF)
-        .expect("plain history lowers to Chat")
+    lower_chat_messages(
+        &ordered,
+        canonical_to_wire,
+        crate::reasoning_echo::Echo::OFF,
+    )
+    .expect("plain history lowers to Chat")
 }
 
 fn usage_of(body: serde_json::Value) -> kernel::Usage {
@@ -319,7 +323,10 @@ fn stream_chunk_accepts_null_fields_and_both_reasoning_spellings() {
             "reasoning":null,"tool_calls":null}}],"usage":null}"#;
     let parsed: StreamChunk = serde_json::from_str(chunk).expect("null fields must parse");
     let delta = &parsed.choices.first().expect("one choice").delta;
-    assert_eq!(delta.content.as_deref(), Some("hi"));
+    assert_eq!(
+        content_pieces(delta.content.clone()),
+        vec![Piece::Text("hi".into())]
+    );
     assert!(delta.tool_calls.is_empty());
 }
 
@@ -370,7 +377,15 @@ fn collisions_use_the_same_unique_names_in_definitions_and_history() {
         tools: vec![tool("a.b"), tool("a_b")],
     };
 
-    let body = prepare_body(&context, "model", true, None, Some(1_000), crate::reasoning_echo::Echo::OFF).unwrap();
+    let body = prepare_body(
+        &context,
+        "model",
+        true,
+        None,
+        Some(1_000),
+        crate::reasoning_echo::Echo::OFF,
+    )
+    .unwrap();
     let definitions: Vec<&str> = body["tools"]
         .as_array()
         .unwrap()
@@ -397,7 +412,15 @@ fn request_body_contains_only_portable_chat_fields() {
         ordered: None,
         tools: Vec::new(),
     };
-    let body = prepare_body(&context, "model", true, Some("high"), Some(2_000), crate::reasoning_echo::Echo::OFF).unwrap();
+    let body = prepare_body(
+        &context,
+        "model",
+        true,
+        Some("high"),
+        Some(2_000),
+        crate::reasoning_echo::Echo::OFF,
+    )
+    .unwrap();
     assert_eq!(body["model"], "model");
     assert_eq!(body["reasoning_effort"], "high");
     assert_eq!(body["max_tokens"], 2_000);
@@ -563,7 +586,8 @@ fn ordered_user_image_is_lowered_to_chat_content() {
         trust: None,
     }];
 
-    let lowered = lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
+    let lowered =
+        lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered[0].content[0]["text"], "what is this?");
     assert_eq!(
         lowered[0].content[1]["image_url"]["url"],
@@ -609,7 +633,8 @@ fn chat_rejects_its_own_replay_state_but_ignores_foreign_state() {
         })],
         trust: None,
     }];
-    let lowered = lower_chat_messages(&foreign, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
+    let lowered =
+        lower_chat_messages(&foreign, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered[0].content, "hello");
 }
 
@@ -632,7 +657,8 @@ fn multiple_ordered_tool_results_become_ordered_chat_messages() {
         trust: None,
     }];
 
-    let lowered = lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
+    let lowered =
+        lower_chat_messages(&messages, &HashMap::new(), crate::reasoning_echo::Echo::OFF).unwrap();
     assert_eq!(lowered.len(), 2);
     assert_eq!(lowered[0].tool_call_id.as_deref(), Some("one"));
     assert_eq!(lowered[1].tool_call_id.as_deref(), Some("two"));

@@ -1,0 +1,183 @@
+{"event": "call_open", "call": "84415770f9914f538c0e5f69703309fa", "ts": 1796408864.725985}
+{"event": "call_answering", "call": "84415770f9914f538c0e5f69703309fa", "ts": 1796408866.1936562}
+{"request_id": "84415770f9914f538c0e5f69703309fa", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408864.725985, "finished": true, "http_status": 200, "ttfb_s": 1.468041181564331, "elapsed_s": 1.736691951751709, "input_tokens": 10049, "output_tokens": 106, "cached_input_tokens": 9856, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "a07700377f41493f821a0b4e7014e086", "ts": 1796408866.5254881}
+{"event": "call_answering", "call": "a07700377f41493f821a0b4e7014e086", "ts": 1796408867.785159}
+{"request_id": "a07700377f41493f821a0b4e7014e086", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408866.5254881, "finished": true, "http_status": 200, "ttfb_s": 1.260016918182373, "elapsed_s": 2.2608842849731445, "input_tokens": 10456, "output_tokens": 300, "cached_input_tokens": 9856, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "42243669c9db42bfb86042c8b9cc6ae0", "ts": 1796408868.8328373}
+{"event": "call_answering", "call": "42243669c9db42bfb86042c8b9cc6ae0", "ts": 1796408870.707689}
+{"request_id": "42243669c9db42bfb86042c8b9cc6ae0", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408868.8328373, "finished": true, "http_status": 200, "ttfb_s": 1.8751804828643799, "elapsed_s": 3.5441362857818604, "input_tokens": 12342, "output_tokens": 469, "cached_input_tokens": 10240, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "658496237fc741a9bb6ac8ca4fbcca0a", "ts": 1796408872.5038528}
+{"event": "call_answering", "call": "658496237fc741a9bb6ac8ca4fbcca0a", "ts": 1796408874.0091963}
+{"request_id": "658496237fc741a9bb6ac8ca4fbcca0a", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408872.5038528, "finished": true, "http_status": 200, "ttfb_s": 1.5056836605072021, "elapsed_s": 3.508422374725342, "input_tokens": 12959, "output_tokens": 559, "cached_input_tokens": 12160, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "ccfad52ef11d4d89a4b3477c57572aca", "ts": 1796408876.2248063}
+{"event": "call_answering", "call": "ccfad52ef11d4d89a4b3477c57572aca", "ts": 1796408877.8435378}
+{"request_id": "ccfad52ef11d4d89a4b3477c57572aca", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408876.2248063, "finished": true, "http_status": 200, "ttfb_s": 1.6190948486328125, "elapsed_s": 4.381026983261108, "input_tokens": 14247, "output_tokens": 826, "cached_input_tokens": 12800, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "262cedcb2c1041f3a9d96fe5656cb683", "ts": 1796408880.9044387}
+{"event": "call_answering", "call": "262cedcb2c1041f3a9d96fe5656cb683", "ts": 1796408883.0391529}
+{"request_id": "262cedcb2c1041f3a9d96fe5656cb683", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408880.9044387, "finished": true, "http_status": 200, "ttfb_s": 2.1350901126861572, "elapsed_s": 3.7928833961486816, "input_tokens": 15255, "output_tokens": 443, "cached_input_tokens": 14080, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "72675fb920c1433898284cc9693e37b7", "ts": 1796408884.8220115}
+{"event": "call_answering", "call": "72675fb920c1433898284cc9693e37b7", "ts": 1796408886.532438}
+{"request_id": "72675fb920c1433898284cc9693e37b7", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408884.8220115, "finished": true, "http_status": 200, "ttfb_s": 1.7108004093170166, "elapsed_s": 4.892956495285034, "input_tokens": 16051, "output_tokens": 901, "cached_input_tokens": 15104, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "3524d4c5d8244adf9eecbcdafcf9111c", "ts": 1796408889.8416963}
+{"event": "call_answering", "call": "3524d4c5d8244adf9eecbcdafcf9111c", "ts": 1796408891.3919833}
+{"request_id": "3524d4c5d8244adf9eecbcdafcf9111c", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408889.8416963, "finished": true, "http_status": 200, "ttfb_s": 1.5506343841552734, "elapsed_s": 4.657655954360962, "input_tokens": 17708, "output_tokens": 945, "cached_input_tokens": 16000, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "c15ecefe1ad6439fb0ca4e77aea87093", "ts": 1796408894.777413}
+{"event": "call_answering", "call": "c15ecefe1ad6439fb0ca4e77aea87093", "ts": 1796408896.2815213}
+{"request_id": "c15ecefe1ad6439fb0ca4e77aea87093", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408894.777413, "finished": true, "http_status": 200, "ttfb_s": 1.5044360160827637, "elapsed_s": 4.962924957275391, "input_tokens": 18733, "output_tokens": 1155, "cached_input_tokens": 17536, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "16dbf7b25257472983bb645060788b43", "ts": 1796408900.1053615}
+{"event": "call_answering", "call": "16dbf7b25257472983bb645060788b43", "ts": 1796408901.6382964}
+{"request_id": "16dbf7b25257472983bb645060788b43", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408900.1053615, "finished": true, "http_status": 200, "ttfb_s": 1.5332722663879395, "elapsed_s": 1.8198611736297607, "input_tokens": 20082, "output_tokens": 129, "cached_input_tokens": 18560, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "50ce5fbb652743ffa88c8f414c84b774", "ts": 1796408901.9380069}
+{"event": "call_answering", "call": "50ce5fbb652743ffa88c8f414c84b774", "ts": 1796408903.4502313}
+{"request_id": "50ce5fbb652743ffa88c8f414c84b774", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408901.9380069, "finished": true, "http_status": 200, "ttfb_s": 1.5126194953918457, "elapsed_s": 2.004178285598755, "input_tokens": 20256, "output_tokens": 201, "cached_input_tokens": 19840, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "5ea518646d3a45478761a0fbb8909488", "ts": 1796408904.1064572}
+{"event": "call_answering", "call": "5ea518646d3a45478761a0fbb8909488", "ts": 1796408905.619526}
+{"request_id": "5ea518646d3a45478761a0fbb8909488", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408904.1064572, "finished": true, "http_status": 200, "ttfb_s": 1.5133979320526123, "elapsed_s": 3.836545467376709, "input_tokens": 20568, "output_tokens": 876, "cached_input_tokens": 20096, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "1d27c610a5384cd18318d0dcf23d5700", "ts": 1796408908.391337}
+{"event": "call_answering", "call": "1d27c610a5384cd18318d0dcf23d5700", "ts": 1796408909.9383023}
+{"event": "call_open", "call": "fc008dd975f84b41aafc50b092265ede", "ts": 1796408910.172958}
+{"request_id": "1d27c610a5384cd18318d0dcf23d5700", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408908.391337, "finished": true, "http_status": 200, "ttfb_s": 1.5473787784576416, "elapsed_s": 1.793456792831421, "input_tokens": 21521, "output_tokens": 67, "cached_input_tokens": 20352, "finish_reason": "tool_calls"}
+{"event": "call_answering", "call": "fc008dd975f84b41aafc50b092265ede", "ts": 1796408912.1948862}
+{"request_id": "fc008dd975f84b41aafc50b092265ede", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408910.172958, "finished": true, "http_status": 200, "ttfb_s": 2.0222437381744385, "elapsed_s": 3.2653398513793945, "input_tokens": 22409, "output_tokens": 414, "cached_input_tokens": 21376, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "63937f81f1914fad8c71d090c4fcc314", "ts": 1796408914.1616876}
+{"event": "call_answering", "call": "63937f81f1914fad8c71d090c4fcc314", "ts": 1796408915.9819796}
+{"request_id": "63937f81f1914fad8c71d090c4fcc314", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408914.1616876, "finished": true, "http_status": 200, "ttfb_s": 1.8206448554992676, "elapsed_s": 2.060748338699341, "input_tokens": 22882, "output_tokens": 72, "cached_input_tokens": 22272, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "be0a659728fa4a29beca03dc05f9b965", "ts": 1796408916.254767}
+{"event": "call_answering", "call": "be0a659728fa4a29beca03dc05f9b965", "ts": 1796408918.0352116}
+{"request_id": "be0a659728fa4a29beca03dc05f9b965", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408916.254767, "finished": true, "http_status": 200, "ttfb_s": 1.7807996273040771, "elapsed_s": 2.182421922683716, "input_tokens": 23034, "output_tokens": 143, "cached_input_tokens": 22784, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "1fdd6c0d892c45caa6df2d25208712fb", "ts": 1796408918.4771135}
+{"event": "call_answering", "call": "1fdd6c0d892c45caa6df2d25208712fb", "ts": 1796408920.6472962}
+{"request_id": "1fdd6c0d892c45caa6df2d25208712fb", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408918.4771135, "finished": true, "http_status": 200, "ttfb_s": 2.170565128326416, "elapsed_s": 2.432802200317383, "input_tokens": 23421, "output_tokens": 85, "cached_input_tokens": 22784, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "66a904dc6562417d9b630d5f014d6cc4", "ts": 1796408920.942534}
+{"event": "call_answering", "call": "66a904dc6562417d9b630d5f014d6cc4", "ts": 1796408922.8115911}
+{"request_id": "66a904dc6562417d9b630d5f014d6cc4", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408920.942534, "finished": true, "http_status": 200, "ttfb_s": 1.8694431781768799, "elapsed_s": 5.594492197036743, "input_tokens": 23826, "output_tokens": 973, "cached_input_tokens": 23296, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "fe58a78eafa843a29cb2c542e800905b", "ts": 1796408926.8165388}
+{"event": "call_answering", "call": "fe58a78eafa843a29cb2c542e800905b", "ts": 1796408928.7730458}
+{"request_id": "fe58a78eafa843a29cb2c542e800905b", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408926.8165388, "finished": true, "http_status": 200, "ttfb_s": 1.9568910598754883, "elapsed_s": 12.057909727096558, "input_tokens": 25100, "output_tokens": 2484, "cached_input_tokens": 23808, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "d64570bdb99148d2a0436505adfda70e", "ts": 1796408939.5277328}
+{"event": "call_answering", "call": "d64570bdb99148d2a0436505adfda70e", "ts": 1796408941.991839}
+{"request_id": "d64570bdb99148d2a0436505adfda70e", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408939.5277328, "finished": true, "http_status": 200, "ttfb_s": 2.464473247528076, "elapsed_s": 2.7017078399658203, "input_tokens": 27686, "output_tokens": 69, "cached_input_tokens": 24960, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "f45d5fd8eaa346eebfb2c7f2f0cdabbd", "ts": 1796408942.2548165}
+{"event": "call_answering", "call": "f45d5fd8eaa346eebfb2c7f2f0cdabbd", "ts": 1796408944.7707748}
+{"request_id": "f45d5fd8eaa346eebfb2c7f2f0cdabbd", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408942.2548165, "finished": true, "http_status": 200, "ttfb_s": 2.5162854194641113, "elapsed_s": 3.0802345275878906, "input_tokens": 28182, "output_tokens": 186, "cached_input_tokens": 27520, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "3eea0b4027964d16bd82b67466a2a084", "ts": 1796408945.3600342}
+{"event": "call_answering", "call": "3eea0b4027964d16bd82b67466a2a084", "ts": 1796408947.8103526}
+{"request_id": "3eea0b4027964d16bd82b67466a2a084", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408945.3600342, "finished": true, "http_status": 200, "ttfb_s": 2.4506638050079346, "elapsed_s": 3.5417230129241943, "input_tokens": 28759, "output_tokens": 314, "cached_input_tokens": 28032, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "02120e553e7d46f4991083f976aa4e6f", "ts": 1796408948.9247096}
+{"event": "call_answering", "call": "02120e553e7d46f4991083f976aa4e6f", "ts": 1796408951.4434912}
+{"request_id": "02120e553e7d46f4991083f976aa4e6f", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408948.9247096, "finished": true, "http_status": 200, "ttfb_s": 2.5191259384155273, "elapsed_s": 4.495725631713867, "input_tokens": 29502, "output_tokens": 687, "cached_input_tokens": 28544, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "6113c96268c44b8bb87b336a6625e3e5", "ts": 1796408954.046968}
+{"event": "call_answering", "call": "6113c96268c44b8bb87b336a6625e3e5", "ts": 1796408956.1565301}
+{"request_id": "6113c96268c44b8bb87b336a6625e3e5", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408954.046968, "finished": true, "http_status": 200, "ttfb_s": 2.10990571975708, "elapsed_s": 2.3448565006256104, "input_tokens": 30240, "output_tokens": 68, "cached_input_tokens": 29312, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "ae6eeb7cb6594f7eb098b578c810f5d9", "ts": 1796408956.4402156}
+{"event": "call_answering", "call": "ae6eeb7cb6594f7eb098b578c810f5d9", "ts": 1796408958.892371}
+{"request_id": "ae6eeb7cb6594f7eb098b578c810f5d9", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408956.4402156, "finished": true, "http_status": 200, "ttfb_s": 2.4525060653686523, "elapsed_s": 14.540376901626587, "input_tokens": 30743, "output_tokens": 3137, "cached_input_tokens": 30080, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "39f3d3de02964089a366b56a35cf49d3", "ts": 1796408971.5816064}
+{"event": "call_answering", "call": "39f3d3de02964089a366b56a35cf49d3", "ts": 1796408974.1146598}
+{"request_id": "39f3d3de02964089a366b56a35cf49d3", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408971.5816064, "finished": true, "http_status": 200, "ttfb_s": 2.5333869457244873, "elapsed_s": 2.776477098464966, "input_tokens": 33932, "output_tokens": 68, "cached_input_tokens": 30592, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "abc745cfc96e47d78d44000bf5300fca", "ts": 1796408974.4205794}
+{"event": "call_answering", "call": "abc745cfc96e47d78d44000bf5300fca", "ts": 1796408977.0594113}
+{"request_id": "abc745cfc96e47d78d44000bf5300fca", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408974.4205794, "finished": true, "http_status": 200, "ttfb_s": 2.6391806602478027, "elapsed_s": 8.142945528030396, "input_tokens": 34503, "output_tokens": 1586, "cached_input_tokens": 33792, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "f844906c8b5e45bdb15eb04407293e09", "ts": 1796408982.908385}
+{"event": "call_answering", "call": "f844906c8b5e45bdb15eb04407293e09", "ts": 1796408986.6724682}
+{"request_id": "f844906c8b5e45bdb15eb04407293e09", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408982.908385, "finished": true, "http_status": 200, "ttfb_s": 3.7644286155700684, "elapsed_s": 9.95418930053711, "input_tokens": 36168, "output_tokens": 1961, "cached_input_tokens": 34304, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "4dd7a51540e54871bcf09ebf1a719507", "ts": 1796408993.3775876}
+{"event": "call_answering", "call": "4dd7a51540e54871bcf09ebf1a719507", "ts": 1796408996.2939687}
+{"request_id": "4dd7a51540e54871bcf09ebf1a719507", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408993.3775876, "finished": true, "http_status": 200, "ttfb_s": 2.9167022705078125, "elapsed_s": 3.1562416553497314, "input_tokens": 38173, "output_tokens": 68, "cached_input_tokens": 35968, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "390a5df831524c4a929459033298c4f0", "ts": 1796408996.604032}
+{"event": "call_answering", "call": "390a5df831524c4a929459033298c4f0", "ts": 1796408999.2512794}
+{"request_id": "390a5df831524c4a929459033298c4f0", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796408996.604032, "finished": true, "http_status": 200, "ttfb_s": 2.6476149559020996, "elapsed_s": 5.20154333114624, "input_tokens": 38565, "output_tokens": 865, "cached_input_tokens": 38144, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "ef3b2072646f4cc8985f4107511e2b96", "ts": 1796409002.4724534}
+{"event": "call_answering", "call": "ef3b2072646f4cc8985f4107511e2b96", "ts": 1796409004.9171047}
+{"request_id": "ef3b2072646f4cc8985f4107511e2b96", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409002.4724534, "finished": true, "http_status": 200, "ttfb_s": 2.445014715194702, "elapsed_s": 2.6852822303771973, "input_tokens": 39504, "output_tokens": 68, "cached_input_tokens": 38528, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "f219cf6e4c22478d9ffe18b9d4da5712", "ts": 1796409005.18994}
+{"event": "call_answering", "call": "f219cf6e4c22478d9ffe18b9d4da5712", "ts": 1796409007.7801132}
+{"request_id": "f219cf6e4c22478d9ffe18b9d4da5712", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409005.18994, "finished": true, "http_status": 200, "ttfb_s": 2.590564012527466, "elapsed_s": 3.30309796333313, "input_tokens": 40103, "output_tokens": 206, "cached_input_tokens": 39424, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "4d9da20af82a4fa888bf946adfe043d5", "ts": 1796409008.5288696}
+{"event": "call_answering", "call": "4d9da20af82a4fa888bf946adfe043d5", "ts": 1796409012.238883}
+{"request_id": "4d9da20af82a4fa888bf946adfe043d5", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409008.5288696, "finished": true, "http_status": 200, "ttfb_s": 3.710400104522705, "elapsed_s": 3.9931716918945312, "input_tokens": 40811, "output_tokens": 103, "cached_input_tokens": 39936, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "789965955cb841689a3ba2242cfd07ee", "ts": 1796409012.5942073}
+{"event": "call_answering", "call": "789965955cb841689a3ba2242cfd07ee", "ts": 1796409015.2309256}
+{"request_id": "789965955cb841689a3ba2242cfd07ee", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409012.5942073, "finished": true, "http_status": 200, "ttfb_s": 2.6370468139648438, "elapsed_s": 4.556046962738037, "input_tokens": 41411, "output_tokens": 717, "cached_input_tokens": 40576, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "31137276500b426aae5afb9dd08ba0e0", "ts": 1796409017.7171059}
+{"event": "call_answering", "call": "31137276500b426aae5afb9dd08ba0e0", "ts": 1796409020.531769}
+{"request_id": "31137276500b426aae5afb9dd08ba0e0", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409017.7171059, "finished": true, "http_status": 200, "ttfb_s": 2.8149924278259277, "elapsed_s": 3.055082321166992, "input_tokens": 42189, "output_tokens": 68, "cached_input_tokens": 41216, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "dc627522360340c78094cbf0622c4dfb", "ts": 1796409020.80516}
+{"event": "call_answering", "call": "dc627522360340c78094cbf0622c4dfb", "ts": 1796409023.5523875}
+{"request_id": "dc627522360340c78094cbf0622c4dfb", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409020.80516, "finished": true, "http_status": 200, "ttfb_s": 2.7477357387542725, "elapsed_s": 4.240911245346069, "input_tokens": 42637, "output_tokens": 446, "cached_input_tokens": 42112, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "22df8359af00471c9a56cdc795d4f6e4", "ts": 1796409025.0825305}
+{"event": "call_answering", "call": "22df8359af00471c9a56cdc795d4f6e4", "ts": 1796409028.682441}
+{"request_id": "22df8359af00471c9a56cdc795d4f6e4", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409025.0825305, "finished": true, "http_status": 200, "ttfb_s": 3.6002883911132812, "elapsed_s": 3.923689126968384, "input_tokens": 43465, "output_tokens": 103, "cached_input_tokens": 42496, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "878b18109ee24775ad40ce734d3cded2", "ts": 1796409029.0500731}
+{"event": "call_answering", "call": "878b18109ee24775ad40ce734d3cded2", "ts": 1796409032.0719247}
+{"request_id": "878b18109ee24775ad40ce734d3cded2", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409029.0500731, "finished": true, "http_status": 200, "ttfb_s": 3.0226433277130127, "elapsed_s": 12.878463745117188, "input_tokens": 43919, "output_tokens": 2484, "cached_input_tokens": 43264, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "8a914d6257084f5eb24310d3a26b5684", "ts": 1796409042.273174}
+{"event": "call_answering", "call": "8a914d6257084f5eb24310d3a26b5684", "ts": 1796409045.2066603}
+{"request_id": "8a914d6257084f5eb24310d3a26b5684", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409042.273174, "finished": true, "http_status": 200, "ttfb_s": 2.9338326454162598, "elapsed_s": 3.7351315021514893, "input_tokens": 46503, "output_tokens": 312, "cached_input_tokens": 43776, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "dd19595583fa44d1908a43c3a3c19a7a", "ts": 1796409046.3532715}
+{"event": "call_answering", "call": "dd19595583fa44d1908a43c3a3c19a7a", "ts": 1796409049.616523}
+{"request_id": "dd19595583fa44d1908a43c3a3c19a7a", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409046.3532715, "finished": true, "http_status": 200, "ttfb_s": 3.2635951042175293, "elapsed_s": 3.503028392791748, "input_tokens": 46885, "output_tokens": 68, "cached_input_tokens": 46336, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "2d0e2a746b6546a6897bd6dd42fd1395", "ts": 1796409049.8961573}
+{"event": "call_answering", "call": "2d0e2a746b6546a6897bd6dd42fd1395", "ts": 1796409052.7173784}
+{"request_id": "2d0e2a746b6546a6897bd6dd42fd1395", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409049.8961573, "finished": true, "http_status": 200, "ttfb_s": 2.821521759033203, "elapsed_s": 9.432849407196045, "input_tokens": 47414, "output_tokens": 1807, "cached_input_tokens": 46848, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "39253131d5964d56822423fe887c9d12", "ts": 1796409059.7790895}
+{"event": "call_answering", "call": "39253131d5964d56822423fe887c9d12", "ts": 1796409064.5832226}
+{"request_id": "39253131d5964d56822423fe887c9d12", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409059.7790895, "finished": true, "http_status": 200, "ttfb_s": 4.804494619369507, "elapsed_s": 6.154399633407593, "input_tokens": 49491, "output_tokens": 555, "cached_input_tokens": 47232, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "37843c5d17ad4c9ba324396d8013aeca", "ts": 1796409066.422411}
+{"event": "call_answering", "call": "37843c5d17ad4c9ba324396d8013aeca", "ts": 1796409069.6520123}
+{"request_id": "37843c5d17ad4c9ba324396d8013aeca", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409066.422411, "finished": true, "http_status": 200, "ttfb_s": 3.229949951171875, "elapsed_s": 22.617265224456787, "input_tokens": 51000, "output_tokens": 5343, "cached_input_tokens": 49280, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "b6aa488f56e54ca4a956a8545821c622", "ts": 1796409089.370638}
+{"event": "call_answering", "call": "b6aa488f56e54ca4a956a8545821c622", "ts": 1796409092.8075578}
+{"request_id": "b6aa488f56e54ca4a956a8545821c622", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409089.370638, "finished": true, "http_status": 200, "ttfb_s": 3.437246084213257, "elapsed_s": 7.1328887939453125, "input_tokens": 56421, "output_tokens": 1057, "cached_input_tokens": 50816, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "1fad01a90fbb458d9341c6174ea4bf6d", "ts": 1796409096.5900683}
+{"event": "call_answering", "call": "1fad01a90fbb458d9341c6174ea4bf6d", "ts": 1796409099.6859891}
+{"request_id": "1fad01a90fbb458d9341c6174ea4bf6d", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409096.5900683, "finished": true, "http_status": 200, "ttfb_s": 3.0963237285614014, "elapsed_s": 6.480381011962891, "input_tokens": 57588, "output_tokens": 1176, "cached_input_tokens": 56320, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "27c9b1e4b9e241aeaff1239d0c772cbe", "ts": 1796409108.4583237}
+{"event": "call_answering", "call": "27c9b1e4b9e241aeaff1239d0c772cbe", "ts": 1796409111.5677497}
+{"request_id": "27c9b1e4b9e241aeaff1239d0c772cbe", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409108.4583237, "finished": true, "http_status": 200, "ttfb_s": 3.1097631454467773, "elapsed_s": 3.3936986923217773, "input_tokens": 58803, "output_tokens": 68, "cached_input_tokens": 57472, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "98dac0a6dbe344a49532d632f1892cf1", "ts": 1796409111.8952246}
+{"event": "call_answering", "call": "98dac0a6dbe344a49532d632f1892cf1", "ts": 1796409114.9487789}
+{"request_id": "98dac0a6dbe344a49532d632f1892cf1", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409111.8952246, "finished": true, "http_status": 200, "ttfb_s": 3.0538620948791504, "elapsed_s": 3.403820037841797, "input_tokens": 59300, "output_tokens": 105, "cached_input_tokens": 58752, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "e78ecf5a599d40deb14662be43114fb2", "ts": 1796409115.3401678}
+{"event": "call_answering", "call": "e78ecf5a599d40deb14662be43114fb2", "ts": 1796409118.63509}
+{"request_id": "e78ecf5a599d40deb14662be43114fb2", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409115.3401678, "finished": true, "http_status": 200, "ttfb_s": 3.2952747344970703, "elapsed_s": 3.555516242980957, "input_tokens": 59900, "output_tokens": 98, "cached_input_tokens": 59136, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "914c07dbc87c42819dbb30a340763054", "ts": 1796409118.9403312}
+{"event": "call_answering", "call": "914c07dbc87c42819dbb30a340763054", "ts": 1796409122.4971662}
+{"request_id": "914c07dbc87c42819dbb30a340763054", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409118.9403312, "finished": true, "http_status": 200, "ttfb_s": 3.5572164058685303, "elapsed_s": 3.9000494480133057, "input_tokens": 60428, "output_tokens": 119, "cached_input_tokens": 59648, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "b716788dcbef4d1186b94b81f61a0c14", "ts": 1796409122.8853858}
+{"event": "call_answering", "call": "b716788dcbef4d1186b94b81f61a0c14", "ts": 1796409126.2032316}
+{"request_id": "b716788dcbef4d1186b94b81f61a0c14", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409122.8853858, "finished": true, "http_status": 200, "ttfb_s": 3.318325996398926, "elapsed_s": 27.502631187438965, "input_tokens": 61011, "output_tokens": 6512, "cached_input_tokens": 60288, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "780b307559fa49f58d392c3854f4957d", "ts": 1796409150.849524}
+{"event": "call_answering", "call": "780b307559fa49f58d392c3854f4957d", "ts": 1796409154.0200386}
+{"request_id": "780b307559fa49f58d392c3854f4957d", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409150.849524, "finished": true, "http_status": 200, "ttfb_s": 3.170858144760132, "elapsed_s": 3.40752911567688, "input_tokens": 67567, "output_tokens": 70, "cached_input_tokens": 60800, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "c7c05433aa2346a3b79b36b411f7320a", "ts": 1796409154.3309484}
+{"event": "call_answering", "call": "c7c05433aa2346a3b79b36b411f7320a", "ts": 1796409157.5443351}
+{"request_id": "c7c05433aa2346a3b79b36b411f7320a", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409154.3309484, "finished": true, "http_status": 200, "ttfb_s": 3.213716983795166, "elapsed_s": 31.643282890319824, "input_tokens": 68313, "output_tokens": 8317, "cached_input_tokens": 67456, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "e48ecb9c22be4d3faa814979e6ff098e", "ts": 1796409186.2493846}
+{"event": "call_answering", "call": "e48ecb9c22be4d3faa814979e6ff098e", "ts": 1796409189.4488184}
+{"event": "call_open", "call": "346b363566e04ccda148fc29facc36ea", "ts": 1796409218.2911777}
+{"request_id": "e48ecb9c22be4d3faa814979e6ff098e", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409186.2493846, "finished": true, "http_status": 200, "ttfb_s": 3.199761390686035, "error_type": "BrokenPipeError", "elapsed_s": 32.05169439315796, "input_tokens": null, "output_tokens": null, "cached_input_tokens": null, "finish_reason": null}
+{"event": "call_answering", "call": "346b363566e04ccda148fc29facc36ea", "ts": 1796409222.2188172}
+{"request_id": "346b363566e04ccda148fc29facc36ea", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "none", "token_limit": 393216, "stream": true, "started": 1796409218.2911777, "finished": true, "http_status": 200, "ttfb_s": 3.928013801574707, "elapsed_s": 5.089932203292847, "input_tokens": 39076, "output_tokens": 418, "cached_input_tokens": 9856, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "447098550eb74f49ba5e16d92c49ca79", "ts": 1796409223.9860997}
+{"event": "call_answering", "call": "447098550eb74f49ba5e16d92c49ca79", "ts": 1796409227.182399}
+{"request_id": "447098550eb74f49ba5e16d92c49ca79", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409223.9860997, "finished": true, "http_status": 200, "ttfb_s": 3.1966500282287598, "elapsed_s": 3.4369397163391113, "input_tokens": 77225, "output_tokens": 69, "cached_input_tokens": 76672, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "20e3ec91d7f64d25b96a8efb14371c7f", "ts": 1796409227.4677145}
+{"event": "call_answering", "call": "20e3ec91d7f64d25b96a8efb14371c7f", "ts": 1796409231.1686018}
+{"event": "call_open", "call": "5b75da1c34a2442b9bf1107731996fc7", "ts": 1796409272.0602658}
+{"request_id": "20e3ec91d7f64d25b96a8efb14371c7f", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409227.4677145, "finished": true, "http_status": 200, "ttfb_s": 3.701230764389038, "error_type": "BrokenPipeError", "elapsed_s": 44.60567498207092, "input_tokens": null, "output_tokens": null, "cached_input_tokens": null, "finish_reason": null}
+{"event": "call_answering", "call": "5b75da1c34a2442b9bf1107731996fc7", "ts": 1796409275.1021798}
+{"request_id": "5b75da1c34a2442b9bf1107731996fc7", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "none", "token_limit": 393216, "stream": true, "started": 1796409272.0602658, "finished": true, "http_status": 200, "ttfb_s": 3.042301893234253, "elapsed_s": 3.2893288135528564, "input_tokens": 37619, "output_tokens": 68, "cached_input_tokens": 18304, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "4e8175c6db424e99ae933309fa5a2508", "ts": 1796409275.416111}
+{"event": "call_answering", "call": "4e8175c6db424e99ae933309fa5a2508", "ts": 1796409278.4322968}
+{"request_id": "4e8175c6db424e99ae933309fa5a2508", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409275.416111, "finished": true, "http_status": 200, "ttfb_s": 3.0165348052978516, "elapsed_s": 22.722921133041382, "input_tokens": 75971, "output_tokens": 5582, "cached_input_tokens": 75136, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "08a05d47e67a46d492d7752df4c0ec0b", "ts": 1796409298.4601269}
+{"event": "call_answering", "call": "08a05d47e67a46d492d7752df4c0ec0b", "ts": 1796409301.2490687}
+{"request_id": "08a05d47e67a46d492d7752df4c0ec0b", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409298.4601269, "finished": true, "http_status": 200, "ttfb_s": 2.789334535598755, "elapsed_s": 27.297693014144897, "input_tokens": 81846, "output_tokens": 7080, "cached_input_tokens": 75904, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "0a6cdeae678746d5b2ed6258b18c0ee8", "ts": 1796409325.8480384}
+{"event": "call_answering", "call": "0a6cdeae678746d5b2ed6258b18c0ee8", "ts": 1796409329.0499895}
+{"request_id": "0a6cdeae678746d5b2ed6258b18c0ee8", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409325.8480384, "finished": true, "http_status": 200, "ttfb_s": 3.2022652626037598, "elapsed_s": 4.017297029495239, "input_tokens": 88952, "output_tokens": 227, "cached_input_tokens": 81664, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "f58bb304f9fa4af89fd4ad27b3e905a8", "ts": 1796409329.9576237}
+{"event": "call_answering", "call": "f58bb304f9fa4af89fd4ad27b3e905a8", "ts": 1796409333.0254495}
+{"request_id": "f58bb304f9fa4af89fd4ad27b3e905a8", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796409329.9576237, "finished": true, "http_status": 200, "ttfb_s": 3.068147659301758, "elapsed_s": 18.57540011405945, "input_tokens": 89505, "output_tokens": 4606, "cached_input_tokens": 88704, "finish_reason": "stop"}

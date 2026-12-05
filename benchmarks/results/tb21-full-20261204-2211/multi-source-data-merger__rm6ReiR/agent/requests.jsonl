@@ -1,0 +1,12 @@
+{"event": "call_open", "call": "731cc879e5734d7c9ba8d61a78fd9e0c", "ts": 1796403572.5243003}
+{"event": "call_answering", "call": "731cc879e5734d7c9ba8d61a78fd9e0c", "ts": 1796403573.441048}
+{"request_id": "731cc879e5734d7c9ba8d61a78fd9e0c", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796403572.5243003, "finished": true, "http_status": 200, "ttfb_s": 0.9172496795654297, "elapsed_s": 1.6261754035949707, "input_tokens": 10451, "output_tokens": 275, "cached_input_tokens": 9856, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "3566ac80cfbf4c09b2e0077c00786086", "ts": 1796403577.115103}
+{"event": "call_answering", "call": "3566ac80cfbf4c09b2e0077c00786086", "ts": 1796403578.1190493}
+{"request_id": "3566ac80cfbf4c09b2e0077c00786086", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796403577.115103, "finished": true, "http_status": 200, "ttfb_s": 1.0043401718139648, "elapsed_s": 8.652389526367188, "input_tokens": 11360, "output_tokens": 2373, "cached_input_tokens": 10368, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "4bee7d13e8f2440a839344cae4bdb6b9", "ts": 1796403585.804327}
+{"event": "call_answering", "call": "4bee7d13e8f2440a839344cae4bdb6b9", "ts": 1796403587.0108414}
+{"request_id": "4bee7d13e8f2440a839344cae4bdb6b9", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796403585.804327, "finished": true, "http_status": 200, "ttfb_s": 1.2078423500061035, "elapsed_s": 1.5485575199127197, "input_tokens": 13761, "output_tokens": 136, "cached_input_tokens": 11136, "finish_reason": "tool_calls"}
+{"event": "call_open", "call": "e39f16a1e422433698f8e3299e2c9f6c", "ts": 1796403588.610741}
+{"event": "call_answering", "call": "e39f16a1e422433698f8e3299e2c9f6c", "ts": 1796403589.704607}
+{"request_id": "e39f16a1e422433698f8e3299e2c9f6c", "model": "deepseekv4.1-flash", "tool_count": 24, "reasoning_effort": "high", "token_limit": 393216, "stream": true, "started": 1796403588.610741, "finished": true, "http_status": 200, "ttfb_s": 1.0942416191101074, "elapsed_s": 3.650827646255493, "input_tokens": 14384, "output_tokens": 685, "cached_input_tokens": 13568, "finish_reason": "stop"}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "usage": {
+    "scope": "all_requests_to_configured_endpoint",
+    "requests": 40,
+    "known_requests": 39,
+    "complete": false,
+    "input_tokens": null,
+    "output_tokens": null,
+    "observed_input_tokens": 1309305,
+    "observed_output_tokens": 38729,
+    "cached_input_tokens": 1237376,
+    "models": [
+      "deepseekv4.1-flash"
+    ],
+    "model_s": 293.4601912498474,
+    "model_s_at_reference": 501.5358024691358,
+    "reference": {
+      "provider": "deepinfra",
+      "tok_s": 81.0,
+      "ttfb_s": 0.6
+    },
+    "efforts": [
+      "high",
+      "none"
+    ]
+  },
+  "agent_elapsed_s": 333.734214202,
+  "exit_code": 0,
+  "instrumentation": "loopback_http_usage_meter",
+  "approval_mode": "benchmark"
+}

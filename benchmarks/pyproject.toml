@@ -1,0 +1,24 @@
+[project]
+name = "medha-bench"
+version = "0.1.0"
+description = "Run Medha's real CLI against independently verified agent benchmarks"
+requires-python = ">=3.12"
+dependencies = ["harbor==0.25.0"]
+
+[project.optional-dependencies]
+modal = ["harbor[modal]==0.25.0"]
+dev = ["ruff==0.14.3"]
+
+[project.scripts]
+medha-bench = "medha_bench.cli:main"
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["medha_bench"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

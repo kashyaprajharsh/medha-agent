@@ -1,0 +1,21 @@
+schema_version = 1
+suites_file = "suites.toml"
+
+[model]
+name = "sarvam/deepseekv4.1-flash-1017"
+base_url = "https://api.sarvam.ai/v2"
+api_key_env = "SARVAM_API_KEY"
+api_format = "openai_chat_completions"
+effort = "high"
+max_context_tokens = 1048576
+# The model's longest reply: Medha sends it on every call, and the meter on any call that has none.
+max_output_tokens = 393216
+
+[run]
+attempts = 1
+concurrency = 1
+
+[medha]
+binary = "dist/linux-amd64/medha"
+auth_helper = "dist/host/medha-bench-auth"
+approval_mode = "benchmark"

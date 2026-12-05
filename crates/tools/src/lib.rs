@@ -5667,7 +5667,9 @@ impl ShellPlan {
             .map_or(Some(false), Value::as_bool)
             .ok_or_else(|| ToolError::Args("keep_running must be a boolean".into()))?;
         if keep_running && !background {
-            return Err(ToolError::Args("keep_running needs background: true".into()));
+            return Err(ToolError::Args(
+                "keep_running needs background: true".into(),
+            ));
         }
         let tty = args
             .get("tty")
@@ -5879,6 +5881,8 @@ struct TaskTable {
     release: tokio::sync::Notify,
     /// This chat's folder for commands left running. Set only when a chat listens for their ends.
     records: std::sync::OnceLock<std::path::PathBuf>,
+    /// Set as the chat ends: a command ending from then on keeps its record for the chat reopened later.
+    ending: std::sync::atomic::AtomicBool,
 }
 
 /// What the watcher of a background command needs to know to report it.
@@ -5940,12 +5944,15 @@ pub fn running_kept_tasks(records: &std::path::Path) -> Vec<String> {
     entries
         .flatten()
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
-        .filter_map(|entry| serde_json::from_slice::<Value>(&std::fs::read(entry.path()).ok()?).ok())
+        .filter_map(|entry| {
+            serde_json::from_slice::<Value>(&std::fs::read(entry.path()).ok()?).ok()
+        })
         .filter(|record| record["keep_running"] == true)
         .filter(|record| {
             let started = record["started"].as_str().unwrap_or_default();
             let pid = record["pid"].as_u64().map(|pid| pid as u32);
-            !started.is_empty() && pid.and_then(sandbox::exec::process_start).as_deref() == Some(started)
+            !started.is_empty()
+                && pid.and_then(sandbox::exec::process_start).as_deref() == Some(started)
         })
         .filter_map(|record| record["command"].as_str().map(str::to_owned))
         .collect()
@@ -6077,7 +6084,12 @@ impl TaskTable {
             waiting: Default::default(),
             release: tokio::sync::Notify::new(),
             records: Default::default(),
+            ending: Default::default(),
         }
+    }
+
+    fn is_ending(&self) -> bool {
+        self.ending.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Ends every foreground wait, leaving its command running; false when none is waiting.
@@ -6441,6 +6453,7 @@ impl TaskTable {
 
     /// The chat is ending, by its viewer or a backend stop: an ordinary task stops with it, a kept one runs on.
     fn end_chat(&self) {
+        self.ending.store(true, std::sync::atomic::Ordering::SeqCst);
         let state = self
             .inner
             .lock()
@@ -6874,7 +6887,7 @@ async fn report_task_end(
                 _ = ticks.tick() => {}
             }
             elapsed += every.as_secs();
-            let Some(tasks) = tasks.upgrade() else {
+            let Some(tasks) = tasks.upgrade().filter(|tasks| !tasks.is_ending()) else {
                 return;
             };
             let Some((stdout, stderr, read)) = tasks.output_after(&id, from) else {
@@ -6896,8 +6909,8 @@ async fn report_task_end(
         }
     }
     let _ = done.wait_for(|finished| *finished).await;
-    // A table gone means this chat ended, and its record stays for the chat to be told when reopened.
-    let Some(tasks) = tasks.upgrade() else {
+    // A table gone or ending means this chat ended, and its record stays for the chat to be told when reopened.
+    let Some(tasks) = tasks.upgrade().filter(|tasks| !tasks.is_ending()) else {
         return;
     };
     tasks.stop_following(&id);
@@ -7208,7 +7221,8 @@ impl Tool for ShellExec {
                 );
             }
             if plan.keep_running {
-                payload["kept"] = json!("It keeps running after this chat closes, until task.control stops it.");
+                payload["kept"] =
+                    json!("It keeps running after this chat closes, until task.control stops it.");
             }
             let backup = (!lanes::shell_only_reads(&command))
                 .then(|| checkpoints::backup(&self.sbx))
@@ -9249,7 +9263,11 @@ mod tests {
             ] }),
         };
         let refused = reg.execute(&plan("in_progress")).await;
-        assert_ne!(refused.status, kernel::ObsStatus::Ok, "a second active step is refused, not demoted");
+        assert_ne!(
+            refused.status,
+            kernel::ObsStatus::Ok,
+            "a second active step is refused, not demoted"
+        );
         let kept = reg.execute(&plan("pending")).await;
         assert_eq!(kept.payload["steps"][1]["status"], "pending");
         assert_eq!(kept.payload["explanation"], "starting the write");

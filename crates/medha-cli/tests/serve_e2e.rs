@@ -171,7 +171,10 @@ fn answer(mut stream: TcpStream, seen: mpsc::Sender<Value>, release: &Mutex<mpsc
     };
     // Thinking fields sent back on assistant turns, as a strict schema sees them one at a time.
     let carries = |field: &str| {
-        body["messages"].as_array().into_iter().flatten()
+        body["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
             .any(|message| message["role"] == "assistant" && message.get(field).is_some())
     };
     // STRICT_SERVER refuses both fields, naming the first it meets as strict validators do.
@@ -289,7 +292,9 @@ fn answer(mut stream: TcpStream, seen: mpsc::Sender<Value>, release: &Mutex<mpsc
     } else if let Some(plan) = asked.strip_prefix("THINK ").filter(|_| !ran) {
         // THINK <plan> `command` thinks aloud in the field most servers stream, then runs the command.
         let thought = json!({"choices": [{"index": 0, "delta": {"role": "assistant", "reasoning_content": format!("plan: {plan}")}}]});
-        std::iter::once(thought).chain(shell_call(&body, &asked, "think_1")).collect()
+        std::iter::once(thought)
+            .chain(shell_call(&body, &asked, "think_1"))
+            .collect()
     } else if let Some(call) = script_call(&body, &asked) {
         // SCRIPT then one `tool arguments-json` per line, each sent once the last has its result.
         vec![
@@ -638,7 +643,10 @@ impl Backend {
         unsafe { libc::kill(self.child.id() as i32, libc::SIGTERM) };
         let deadline = Instant::now() + WAIT;
         while self.child.try_wait().ok().flatten().is_none() {
-            assert!(Instant::now() < deadline, "the backend did not stop on SIGTERM");
+            assert!(
+                Instant::now() < deadline,
+                "the backend did not stop on SIGTERM"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -3036,6 +3044,10 @@ async fn a_normal_stop_ends_the_command_and_the_reopened_chat_is_told() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     while world.provider.seen.try_recv().is_ok() {}
+    assert!(
+        task_records(&world, &chat).join("t1.json").is_file(),
+        "a normal stop must leave the command's record for the reopened chat"
+    );
     let backend = world.backend();
     let mut client = backend.connect().await;
     let resumed = client.create(&folder, Some(&chat)).await;
@@ -4470,21 +4482,34 @@ async fn an_unattended_editor_run_asks_no_questions_but_still_asks_approvals() {
     let mut watched = EditorProcess::start(&folder, &world.home(), &world.provider, &[]);
     watched.ask("message.send", json!({"content": "hello"}));
     let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
-    assert!(offered(&sent).contains(&"clarify".to_owned()), "{:?}", offered(&sent));
+    assert!(
+        offered(&sent).contains(&"clarify".to_owned()),
+        "{:?}",
+        offered(&sent)
+    );
     let system = sent["messages"][0]["content"].to_string();
     assert!(system.contains(ASK) && !system.contains(ALONE), "{system}");
     drop(watched);
 
     let other = world.folder("u");
-    let mut alone =
-        EditorProcess::start_with(&other, &world.home(), &world.provider, &[], &["--unattended"]);
+    let mut alone = EditorProcess::start_with(
+        &other,
+        &world.home(),
+        &world.provider,
+        &[],
+        &["--unattended"],
+    );
     let call = json!({"command": "touch made.txt", "network": false});
     alone.send(
         "session/prompt",
         json!({"sessionId": alone.session, "prompt": [{"type": "text", "text": format!("SCRIPT\nshell_exec {call}")}]}),
     );
     let sent = world.provider.seen.recv_timeout(WAIT).unwrap();
-    assert!(!offered(&sent).contains(&"clarify".to_owned()), "{:?}", offered(&sent));
+    assert!(
+        !offered(&sent).contains(&"clarify".to_owned()),
+        "{:?}",
+        offered(&sent)
+    );
     let system = sent["messages"][0]["content"].to_string();
     assert!(system.contains(ALONE) && !system.contains(ASK), "{system}");
     loop {
@@ -4492,7 +4517,10 @@ async fn an_unattended_editor_run_asks_no_questions_but_still_asks_approvals() {
         if frame["method"] == "session/request_permission" {
             break;
         }
-        assert!(frame["id"] != 1, "the turn ended without asking the approval: {frame}");
+        assert!(
+            frame["id"] != 1,
+            "the turn ended without asking the approval: {frame}"
+        );
     }
 }
 

@@ -3,13 +3,15 @@
 This folder runs Medha's own backend, agent loop and tools on the
 [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1) tasks and scores it the way the
 [Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard) scores its harnesses:
-same model, same reasoning effort, same 87 tasks, three attempts each, same scoring rules.
+same model, same reasoning effort, same 87 tasks, three attempts each, same scoring rules. This is our own run,
+not an entry on the leaderboard's site; everything needed to check it is published here.
 
 ## Results
 
 **Terminal-Bench 2.1 · DeepSeek-V4.1-Flash · reasoning effort high · 87 tasks × 3 attempts · run of 4 December 2026**
 
-Medha scores **78.5%**, the highest of the 21 harnesses at this setting. The next three score 78.2%. The
+Medha scores **78.5%**, the highest of the 21 harnesses at this setting: 205 of 261 attempts passed, one more
+than each of the next three, which score 78.2%. The
 difference is within noise: by the leaderboard's paired bootstrap, Medha ties for first with 17 others.
 
 The leaderboard's harnesses come from its published [`trials.csv`](https://huggingface.co/buckets/harness-hub/harness-leaderboard/tree/results)
@@ -84,7 +86,7 @@ cache hit is the share of input tokens the provider served from its cache.
 
 | Harness | Agent time | Model time | Tokens | Cache hit |
 |---|---|---|---|---|
-| **Medha** | **463 s** | 249 s | 2,234,957 | 96.8% |
+| **Medha** | **464 s** | 249 s | 2,237,526 | 96.8% |
 | cline | 481 s | 328 s | 1,689,925 | 97.3% |
 | opencode | 492 s | 237 s | 1,297,954 | 97.0% |
 | copilot-cli | 513 s | 313 s | 1,544,005 | 97.5% |
@@ -109,7 +111,7 @@ cache hit is the share of input tokens the provider served from its cache.
 **Time compares servers as well as harnesses.** Medha's model calls went to Sarvam's servers, the other harnesses'
 to the leaderboard's providers (DeepInfra and Novita), so part of any time difference is the server.
 
-**Medha uses more tokens than most, because of how this run was set up.** A trial averages 2.23 million tokens;
+**Medha uses more tokens than most, because of how this run was set up.** A trial averages 2.24 million tokens;
 pi uses 0.83 million. Every model call sends the whole conversation so far, so a long trial's tokens grow much
 faster than its length. Two settings of this run kept that conversation large:
 
@@ -119,12 +121,13 @@ faster than its length. Two settings of this run kept that conversation large:
   392k. In all 261 trials nothing was trimmed or summarised, and Medha's longest tenth of trials used 53% of its
   tokens. In the other harnesses' published trajectories (about 54 trials each), the largest context was between
   66k and 340k.
-- **Medha ran with all its tools.** Every call carried the full set of 24 tools. Medha also has a Core set of
+- **Medha ran with all its tools.** Every call carried the full tool set: 24 tools, or 25 in the nine trials of
+  the three git tasks, where `agent.apply` is offered too. Medha also has a Core set of
   six (read, write, edit, shell.exec, grep, glob), chosen with `tools_preset = "minimal"`, which was not used here.
 
-A typical trial was not unusual: Medha's median trial used 605k input tokens over 22 calls, mid-table, and its
-context grew by less per call than most harnesses measured. The cache was not the cause either: Medha's cache hit
-of 96.8% sits mid-table (95.2% to 98.7%). Sending the model's earlier reasoning back, which DeepSeek requires,
+A typical trial was not unusual: Medha's median trial used 605k input tokens over 22 calls, and 15 of the other 20
+harnesses have a higher median. Its context grew by less per call than most harnesses measured. The cache was not the cause either: Medha's cache hit
+of 96.8% is within the other harnesses' range (95.2% to 98.7%). Sending the model's earlier reasoning back, which DeepSeek requires,
 is about 43% of Medha's context; every other harness whose trajectories record tokens per call sends it
 back too. Trimming at a fixed size instead of a share of the window is the change to test next.
 
@@ -149,10 +152,12 @@ fails; it counts them the same way.
 
 ### Where Medha fails
 
-- **Six tasks failed all three attempts.**
-  - mteb-retrieve, raman-fitting, pytorch-model-cli and filter-js-from-html: other harnesses pass these 4% to 20%
-    of the time.
-  - gpt2-codegolf and extract-moves-from-video: no harness passes these.
+- **Eight tasks have no counted pass.**
+  - Seven failed all three attempts. mteb-retrieve, raman-fitting, pytorch-model-cli, filter-js-from-html and
+    gpt2-codegolf: other harnesses pass these 5% to 20% of the time. extract-moves-from-video and
+    train-fasttext: no harness passes these.
+  - build-pov-ray passed all three attempts, but each one reached the task's answer, so all three count as
+    fails (see above). Other harnesses pass it 54 times in 60.
 - **custom-memory-heap-crash passed once in three, though every other harness always passes it.** All three
   attempts found the same fix. In the two that failed, Valgrind crashed inside the sandbox on any program, even
   `/bin/true`, and the task's leak test needs Valgrind.
@@ -207,7 +212,7 @@ What every trial runs with:
 
 | Setting | Value |
 |---|---|
-| Model | `deepseekv4.1-flash` on Sarvam, reasoning effort `high`, longest reply 393,216 tokens |
+| Model | `deepseekv4.1-flash` on Sarvam, reasoning effort `high`, longest reply 393,216 tokens. 35 of the 8,693 calls, in 16 trials, went without thinking: Medha's retry after a thinking loop (see "Where Medha fails") |
 | Medha | `--unattended`, autonomy `normal`, all tools |
 | Permissions | the driver answers each permission request with "allow once"; Medha's hard denials still apply |
 | Binary | uploaded once to the Modal volume `medha-bench`; each sandbox copies it from there |
@@ -234,6 +239,7 @@ Under `jobs/<run>/<trial>/`:
 |---|---|
 | `answer-keys.json` | The 11 passes counted as fails, with the step and the reason |
 | `config.json` | How the run was started |
+| `build.json` | The Medha binary that ran: its commit, SHA-256 and the build command |
 | `<trial>/result.json`, `<trial>/verifier/` | Harbor's outcome, timings and the task's own grading |
 | `<trial>/agent/trajectory.json` | Every step Medha took, in the leaderboard's format |
 | `<trial>/agent/requests.jsonl` | One line per model call: tokens, cached tokens, time, finish reason |
@@ -241,6 +247,29 @@ Under `jobs/<run>/<trial>/`:
 
 Local paths in these files are relative to the repository. The scoring scripts below read a run from `jobs/`: copy this
 folder there, and pass its `answer-keys.json` to `--answer-keys`, to score it again.
+
+### The Medha that ran
+
+The run used one Linux binary, built with a clean tree in the `rust:1.97-bookworm` image from a development
+commit whose changes were released in 0.1.14:
+
+| | |
+|---|---|
+| Commit | `cf6671566facba91fd5e570df05910c0ab72d9cb` |
+| Binary SHA-256 | `cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab` |
+| Reported version | `medha 0.1.13` |
+
+To run the benchmark again, build from 0.1.14 or later and run as above:
+
+```sh
+git checkout v0.1.14
+cd benchmarks && uv run medha-bench build --platform linux/amd64
+```
+
+0.1.14 adds fixes for rare cases (an app falling behind a streamed reply, a reconnected command that had already
+ended, the hint for a refused command under a private folder) and tests; the agent loop, prompts, model calls and
+tools are as they were in the run. The model does not answer the same way twice, so a new run scores near this one
+rather than exactly.
 
 ## Score it against the leaderboard
 

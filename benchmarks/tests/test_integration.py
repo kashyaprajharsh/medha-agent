@@ -889,5 +889,48 @@ class AnswerKeyTests(unittest.TestCase):
                 decided_fails(bare)
 
 
+
+class TrialUsageTest(unittest.TestCase):
+    """A trial cut off before it wrote its totals still counts, from Harbor's clock and the request log."""
+
+    def trial(self, run, name, seconds, calls, metrics):
+        directory = run / name
+        (directory / "agent").mkdir(parents=True)
+        (directory / "verifier").mkdir()
+        (directory / "verifier" / "reward.txt").write_text("0")
+        (directory / "result.json").write_text(json.dumps({
+            "finished_at": "2026-12-04T10:01:00Z", "verifier_result": {"rewards": {"reward": 0.0}},
+            "agent_execution": {"started_at": "2026-12-04T10:00:00Z",
+                                "finished_at": f"2026-12-04T10:00:{seconds:02d}Z"}}))
+        lines = [{"event": "call_open", "call": str(i)} for i in range(calls)]
+        lines += [{"request_id": str(i), "input_tokens": 100, "output_tokens": 10, "cached_input_tokens": 50,
+                   "elapsed_s": 2.0, "finished": 1.0, "http_status": 200, "finish_reason": "stop",
+                   "model": "m", "reasoning_effort": "high"}
+                  for i in range(calls)]
+        (directory / "agent" / "requests.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines))
+        if metrics:
+            (directory / "agent" / "metrics.json").write_text(json.dumps({"usage": {
+                "requests": calls, "complete": True, "observed_input_tokens": 100 * calls,
+                "observed_output_tokens": 10 * calls, "cached_input_tokens": 50 * calls, "model_s": 2.0 * calls}}))
+
+    def test_a_trial_without_its_totals_still_counts_its_time_and_tokens(self):
+        sys.path.insert(0, str(ROOT / "scoring"))
+        try:
+            import stage_report
+        finally:
+            sys.path.remove(str(ROOT / "scoring"))
+        with tempfile.TemporaryDirectory() as root:
+            self.trial(Path(root) / "run", "solve-it__with-totals", 10, 2, metrics=True)
+            self.trial(Path(root) / "run", "solve-it__cut-off", 40, 3, metrics=False)
+            jobs, stage_report.JOBS = stage_report.JOBS, root
+            try:
+                rows = {r["trial"]: r for r in stage_report.medha_trials(["run"])}
+            finally:
+                stage_report.JOBS = jobs
+        cut = rows["solve-it__cut-off"]
+        self.assertEqual(cut["agent_s"], 40)
+        self.assertEqual((cut["calls"], cut["inp"], cut["out"], cut["model_s"]), (3, 300, 30, 6.0))
+        self.assertEqual(rows["solve-it__with-totals"]["agent_s"], 10)
+
 if __name__ == "__main__":
     unittest.main()

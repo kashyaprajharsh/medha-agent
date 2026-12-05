@@ -4,12 +4,12 @@
 <text x="32" y="44" font-size="11" font-weight="600" letter-spacing="1.4" fill="#9a6324">TERMINAL-BENCH 2.1</text>
 <text x="32" y="76" font-size="26" font-weight="700" letter-spacing="-0.4" fill="#111827">Time per task</text>
 <text x="32" y="102" font-size="14" fill="#4b5563">Average time per attempt, the same 10 harnesses. Lower is better.</text>
-<text x="828" y="76" font-size="36" font-weight="700" letter-spacing="-0.8" text-anchor="end" style="font-variant-numeric: tabular-nums" fill="#111827">463 s</text>
+<text x="828" y="76" font-size="36" font-weight="700" letter-spacing="-0.8" text-anchor="end" style="font-variant-numeric: tabular-nums" fill="#111827">464 s</text>
 <text x="828" y="102" font-size="13" font-weight="600" text-anchor="end" fill="#9a6324">Fastest of 21 harnesses</text>
 <path d="M172.0,132.0 H760.0 A4,4 0 0 1 764.0,136.0 V148.0 A4,4 0 0 1 760.0,152.0 H172.0 Z" fill="#f3f4f6"/>
-<path d="M172.0,132.0 H510.5 A4,4 0 0 1 514.5,136.0 V148.0 A4,4 0 0 1 510.5,152.0 H172.0 Z" fill="url(#gold-time)"/>
+<path d="M172.0,132.0 H511.1 A4,4 0 0 1 515.1,136.0 V148.0 A4,4 0 0 1 511.1,152.0 H172.0 Z" fill="url(#gold-time)"/>
 <text x="158" y="147.0" font-size="14" font-weight="700" text-anchor="end" fill="#111827">Medha</text>
-<text x="774" y="147.0" font-size="14" font-weight="700" style="font-variant-numeric: tabular-nums" fill="#111827">463 s</text>
+<text x="774" y="147.0" font-size="14" font-weight="700" style="font-variant-numeric: tabular-nums" fill="#111827">464 s</text>
 <path d="M172.0,166.0 H760.0 A4,4 0 0 1 764.0,170.0 V182.0 A4,4 0 0 1 760.0,186.0 H172.0 Z" fill="#f3f4f6"/>
 <path d="M172.0,166.0 H524.0 A4,4 0 0 1 528.0,170.0 V182.0 A4,4 0 0 1 524.0,186.0 H172.0 Z" fill="#c9ced6"/>
 <text x="158" y="181.0" font-size="14" font-weight="400" text-anchor="end" fill="#4b5563">cline</text>

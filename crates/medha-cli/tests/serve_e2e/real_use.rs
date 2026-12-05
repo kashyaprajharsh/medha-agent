@@ -1845,6 +1845,29 @@ async fn a_refusal_after_cd_names_no_folder_and_asks_for_workdir() {
     let elsewhere = world.folder("elsewhere");
     let chat = client.open(&folder).await;
     let command = format!("cd {} && echo x > made.txt", elsewhere.display());
+/// A refusal whose error names no path, as uutils' mkdir prints it, still names the user's own Desktop from the command.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pathless_refusal_still_names_the_users_own_desktop_from_the_command() {
+    let world = World::new();
+    let os_home = world.folder("os-home");
+    let backend = world.backend_in(&[("HOME", os_home.to_str().unwrap())]);
+    let mut client = backend.connect().await;
+    let folder = world.folder("project");
+    let chat = client.open(&folder).await;
+    let copy = json!({"command": "mkdir -p ~/Desktop/campaign 2>/dev/null || { echo 'mkdir: Permission denied' >&2; exit 1; }",
+        "network": false});
+    scripted(&mut client, &world, &chat, &[format!("shell_exec {copy}")]).await;
+    let refused = result_of(&world, &chat, 0).await;
+    let real = os_home.join("Desktop").display().to_string();
+    assert!(
+        refused["payload"]["sandbox_blocked"]
+            .as_str()
+            .is_some_and(|note| note.contains(&real)),
+        "the note did not name the user's own Desktop: {refused}"
+    );
+}
+
     let write = json!({"command": command, "network": false, "read_paths": [elsewhere]});
     scripted(&mut client, &world, &chat, &[format!("shell_exec {write}")]).await;
     let refused = result_of(&world, &chat, 0).await;

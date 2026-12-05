@@ -7320,7 +7320,8 @@ impl Tool for ShellExec {
                 if shell_hints::asked_on_terminal(&output) {
                     result["next_step"] = json!(shell_hints::TERMINAL_PROMPT);
                 } else if invocation.jailed()
-                    && let Some(next) = shell_hints::private_home_folder(&output)
+                    && let Some(next) =
+                        shell_hints::private_home_folder(&command, &output, denied_filesystem)
                 {
                     result["sandbox_blocked"] = json!(next);
                 } else if invocation.jailed()

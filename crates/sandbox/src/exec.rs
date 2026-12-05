@@ -2865,6 +2865,43 @@ pub fn private_user_folders_in(output: &str) -> Vec<(PathBuf, PathBuf)> {
 fn home_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|path| path.canonicalize().unwrap_or(path))
 }
+/// Each `~/Desktop`-style folder a command names, beside the user's own folder it stands for; for errors that name no path.
+pub fn private_user_folders_in_command(command: &str) -> Vec<(PathBuf, PathBuf)> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let Some(home) = home_dir() else {
+            return Vec::new();
+        };
+        let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let tokens = command.split(|c: char| c.is_whitespace() || ";&|()<>\"'`=".contains(c));
+        for token in tokens {
+            let Some(rest) = ["~/", "$HOME/", "${HOME}/"]
+                .iter()
+                .find_map(|prefix| token.strip_prefix(prefix))
+            else {
+                continue;
+            };
+            let rest = Path::new(rest.trim_end_matches('/'));
+            let name = rest
+                .components()
+                .next()
+                .and_then(|part| part.as_os_str().to_str());
+            let named = PathBuf::from(token);
+            if name.is_some_and(|name| USER_FOLDERS.contains(&name))
+                && !found.iter().any(|(seen, _)| *seen == named)
+            {
+                found.push((named, home.join(rest)));
+            }
+        }
+        found
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = command;
+        Vec::new()
+    }
+}
+
 
 /// Medha's own state: `~/.medha`, and the folder `MEDHA_HOME` names when it is set.
 fn state_dirs() -> Vec<PathBuf> {

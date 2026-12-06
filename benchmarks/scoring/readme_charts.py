@@ -1,15 +1,16 @@
-"""The README's charts: Medha beside the leaderboard's highest-scoring harnesses on Terminal-Bench 2.1.
+"""The README's charts: Medha beside the leaderboard's highest-scoring harnesses, as its main table ranks them.
 
-    python scoring/readme_charts.py <run> --answer-keys FILE --out DIR
+    python scoring/readme_charts.py --tb21 <run> --tb21-keys FILE --deepswe <run> [<rerun>] --deepswe-keys FILE --out DIR
 
-Two charts, from the same numbers board_views.py prints: tasks solved, and
-time per task, for the ten harnesses with the highest score.
+From the numbers board_views.py prints: the score and the time per trial of the ten highest-scoring harnesses, for
+the main table (score.svg, time.svg: the macro score over both benchmarks) and for each benchmark alone
+(tb21-*.svg, deepswe-*.svg).
 """
 import argparse, html, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from board_views import decided_fails, medha, peer_trials, summary  # noqa: E402
+from board_views import NAMES, decided_fails, leaderboard  # noqa: E402
 
 ME, SHOWN = "Medha", 10
 # Each chart is a light card with its own background, so it reads on a page of either colour.
@@ -39,7 +40,7 @@ def bar(x, y, w, h, fill, r=4):
             f'V{y + h - r:.1f} A{r},{r} 0 0 1 {x + w - r:.1f},{y + h:.1f} H{x:.1f} Z" fill="{fill}"/>')
 
 
-def chart(name, title, subtitle, rows, fmt, limit, hero, theme):
+def chart(name, label, title, subtitle, rows, fmt, limit, hero, notes, theme):
     """rows: (harness, value) in display order; bars start at zero. hero: (value text, caption)."""
     t = THEMES[theme]
     right = WIDTH - PAD - 64
@@ -48,9 +49,6 @@ def chart(name, title, subtitle, rows, fmt, limit, hero, theme):
     top = limit or step * math.ceil(max(v for _, v in rows) / step)
     x = lambda v: LEFT + plot * v / top
     bottom = TOP + ROW * len(rows)
-    notes = ["DeepSeek-V4.1-Flash · reasoning effort high · 87 tasks × 3 attempts · "
-             "scored by the Harness Leaderboard's rules"] + (["Medha's model ran on Sarvam's servers, the others' on "
-                                                            "the leaderboard's providers."] if name == "time" else [])
     height = bottom + 64 + 18 * len(notes)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" '
            f'font-family="{FONT}" role="img" aria-label="{esc(title)}">',
@@ -60,7 +58,7 @@ def chart(name, title, subtitle, rows, fmt, limit, hero, theme):
            f'<rect x="0.5" y="0.5" width="{WIDTH - 1}" height="{height - 1}" rx="16" fill="{t["bg"]}" '
            f'stroke="{t["edge"]}"/>',
            f'<text x="{PAD}" y="{PAD + 12}" font-size="11" font-weight="600" letter-spacing="1.4" '
-           f'fill="{t["accent"]}">TERMINAL-BENCH 2.1</text>',
+           f'fill="{t["accent"]}">{esc(label)}</text>',
            f'<text x="{PAD}" y="{PAD + 44}" font-size="26" font-weight="700" letter-spacing="-0.4" '
            f'fill="{t["ink"]}">{esc(title)}</text>',
            f'<text x="{PAD}" y="{PAD + 70}" font-size="14" fill="{t["muted"]}">{esc(subtitle)}</text>',
@@ -91,34 +89,50 @@ def chart(name, title, subtitle, rows, fmt, limit, hero, theme):
     return "\n".join(out) + "\n"
 
 
+def charts(prefix, label, setting, score_title, rows, score_key, out):
+    """The score and time charts of one view: rows maps each harness to its score and its mean seconds per trial."""
+    fmt_score = lambda v: f"{v:.1f}%" if v % 1 else f"{v:.0f}%"
+    fmt_time = lambda v: f"{v:.1f} min" if v % 1 else f"{v:.0f} min"
+    by_score = sorted(rows, key=lambda h: -rows[h][score_key])
+    by_time = sorted(rows, key=lambda h: rows[h]["agent_s"])
+    best = by_score[:SHOWN]
+    common = [f"DeepSeek-V4.1-Flash · reasoning effort high · {setting}",
+              "Medha: our own runs, scored by the Harness Leaderboard's rules. Others: the leaderboard's published trials."]
+    views = {
+        "score": (score_title, f"Top {SHOWN} of {len(rows)} harnesses on the same model. Higher is better.",
+                  [(h, 100 * rows[h][score_key]) for h in best], fmt_score, 100,
+                  (fmt_score(100 * rows[ME][score_key]), f"Highest of {len(rows)} harnesses" if by_score[0] == ME
+                   else f"#{by_score.index(ME) + 1} of {len(rows)} harnesses"), common),
+        "time": ("Time per trial", f"Average over every attempt, the same {SHOWN} harnesses. Lower is better.",
+                 sorted(((h, rows[h]["agent_s"] / 60) for h in best), key=lambda r: r[1]), fmt_time, None,
+                 (fmt_time(rows[ME]["agent_s"] / 60), f"Fastest of {len(rows)} harnesses" if by_time[0] == ME
+                  else f"#{by_time.index(ME) + 1} fastest of {len(rows)}"),
+                 common + ["Medha's model ran on Sarvam's servers, the others' on the leaderboard's providers."]),
+    }
+    for name, (title, subtitle, data, fmt, limit, hero, notes) in views.items():
+        with open(os.path.join(out, f"{prefix}{name}.svg"), "w") as f:
+            f.write(chart(f"{prefix}{name}", label, title, subtitle, data, fmt, limit, hero, notes, "light"))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("runs", nargs="+")
-    parser.add_argument("--answer-keys", required=True)
+    parser.add_argument("--tb21", nargs="+", required=True)
+    parser.add_argument("--tb21-keys", required=True)
+    parser.add_argument("--deepswe", nargs="+", required=True)
+    parser.add_argument("--deepswe-keys", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    trials = peer_trials()
-    trials[ME] = medha(args.runs, decided_fails(args.answer_keys))
-    s = {h: summary(ts) for h, ts in trials.items()}
-    best = sorted(s, key=lambda h: -s[h]["score"])[:SHOWN]
-    charts = {
-        "score": ("Tasks solved", f"The {SHOWN} highest-scoring of 21 harnesses on the same model. Higher is better.",
-                  [(h, 100 * s[h]["score"]) for h in best], lambda v: f"{v:.1f}%" if v % 1 else f"{v:.0f}%", 100),
-        "time": ("Time per task", f"Average time per attempt, the same {SHOWN} harnesses. Lower is better.", sorted(((h, s[h]["agent_s"]) for h in best), key=lambda r: r[1]),
-                 lambda v: f"{v:.0f} s", None),
-    }
-    by_score = sorted(s, key=lambda h: -s[h]["score"])
-    by_time = sorted(s, key=lambda h: s[h]["agent_s"])
-    heroes = {
-        "score": (charts["score"][3](100 * s[ME]["score"]), "Highest score of {} harnesses".format(len(s)) if by_score[0] == ME
-                  else f"#{by_score.index(ME) + 1} of {len(s)} harnesses"),
-        "time": (charts["time"][3](s[ME]["agent_s"]), "Fastest of {} harnesses".format(len(s)) if by_time[0] == ME
-                 else f"#{by_time.index(ME) + 1} fastest of {len(s)}"),
-    }
+    rows, _ = leaderboard({"terminal-bench-2.1": (args.tb21, decided_fails(args.tb21_keys)),
+                           "deep-swe": (args.deepswe, decided_fails(args.deepswe_keys))})
+    rows[ME] = rows.pop("MEDHA")
     os.makedirs(args.out, exist_ok=True)
-    for name, (title, subtitle, rows, fmt, limit) in charts.items():
-        with open(os.path.join(args.out, f"{name}.svg"), "w") as f:
-            f.write(chart(name, title, subtitle, rows, fmt, limit, heroes[name], "light"))
+    n = {b: len(rows[ME]["tasks"][b]) for b in NAMES}
+    charts("", "TERMINAL-BENCH 2.1 + DEEPSWE V1.1",
+           f"{n['terminal-bench-2.1']} + {n['deep-swe']} tasks · 3 attempts each · each benchmark weighs the same",
+           "Macro score", rows, "macro", args.out)
+    for bench, prefix in (("terminal-bench-2.1", "tb21-"), ("deep-swe", "deepswe-")):
+        alone = {h: {"score": r["rate"][bench], "agent_s": r["agent_s_by"][bench]} for h, r in rows.items()}
+        charts(prefix, NAMES[bench].upper(), f"{n[bench]} tasks · 3 attempts each", "Tasks solved", alone, "score", args.out)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,8 @@ path = "vendor/deep-swe"
 git_url = "https://github.com/datacurve-ai/deep-swe.git"
 git_revision = "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea"
 tasks_subdir = "tasks"
-environment = "modal"
+# The VM runtime has the IPv6 loopback some graders need; Modal's default runtime has none.
+environment = { type = "modal", kwargs = { modal_vm_runtime = true } }
 wall_seconds = 10800
 commit_changes = true
 task_names = ["updo-policy-alerting"]
@@ -80,9 +81,42 @@ path = "vendor/deep-swe"
 git_url = "https://github.com/datacurve-ai/deep-swe.git"
 git_revision = "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea"
 tasks_subdir = "tasks"
-environment = "modal"
+environment = { type = "modal", kwargs = { modal_vm_runtime = true } }
 wall_seconds = 10800
 commit_changes = true
 task_names = ["koota-query-predicates", "clack-async-autocomplete-options", "kombu-virtual-queue-dead-lettering",
               "httpx-streaming-json-iteration", "prometheus-transactional-reload-status",
               "helm-array-merge-strategies", "boa-hierarchical-evaluation-cancellation", "updo-policy-alerting"]
+
+# The one task whose grader needs IPv6 loopback: its [::1] tests must run, not skip.
+[suites.deep-swe-ipv6-check-modal]
+path = "vendor/deep-swe"
+git_url = "https://github.com/datacurve-ai/deep-swe.git"
+git_revision = "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea"
+tasks_subdir = "tasks"
+environment = { type = "modal", kwargs = { modal_vm_runtime = true } }
+wall_seconds = 10800
+commit_changes = true
+task_names = ["prometheus-transactional-reload-status"]
+
+# Reruns the two trials of the full run that ended without a grade: a model-server stall and a verifier timeout.
+[suites.deep-swe-rerun-modal]
+path = "vendor/deep-swe"
+git_url = "https://github.com/datacurve-ai/deep-swe.git"
+git_revision = "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea"
+tasks_subdir = "tasks"
+environment = { type = "modal", kwargs = { modal_vm_runtime = true } }
+wall_seconds = 10800
+commit_changes = true
+task_names = ["tengo-destructuring-bindings", "koota-query-predicates"]
+
+# The leaderboard's DeepSWE v1.1 tasks: all 113 upstream but the two it excludes, 111 in all.
+[suites.deep-swe-full-modal]
+path = "vendor/deep-swe"
+git_url = "https://github.com/datacurve-ai/deep-swe.git"
+git_revision = "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea"
+tasks_subdir = "tasks"
+environment = { type = "modal", kwargs = { modal_vm_runtime = true } }
+wall_seconds = 10800
+commit_changes = true
+exclude_task_names = ["helm-unified-manifest-stream", "vulture-persistent-analysis-cache"]

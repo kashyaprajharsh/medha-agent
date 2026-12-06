@@ -1,0 +1,50 @@
+{
+    "job_name": "dswe-full-20261206-1937",
+    "jobs_dir": "benchmarks/jobs",
+    "n_attempts": 3,
+    "agent_setup_timeout_multiplier": 3.0,
+    "n_concurrent_trials": 16,
+    "environment": {
+        "type": "modal",
+        "kwargs": {
+            "modal_vm_runtime": true,
+            "volumes": {
+                "/medha-bench": "medha-bench"
+            }
+        }
+    },
+    "agents": [
+        {
+            "import_path": "medha_bench.adapter:MedhaAgent",
+            "model_name": "sarvam/deepseekv4.1-flash",
+            "base_url": "https://api.sarvam.ai/v2",
+            "model_api_key_name": "SARVAM_API_KEY",
+            "model_api_format": "openai_chat_completions",
+            "override_timeout_sec": 10800.0,
+            "kwargs": {
+                "binary": "benchmarks/dist/linux-amd64/medha",
+                "protocol": "open-ai-chat",
+                "reasoning_effort": "high",
+                "commit_changes": true,
+                "tools_preset": "full",
+                "autonomy": "normal",
+                "approval_mode": "benchmark",
+                "wall_seconds": 10800,
+                "max_turns": 1000,
+                "binary_sha256": "b864450d6730b4084eeed55b2d5e41309a154690a764d37f9109232f847c6cb1",
+                "max_context_tokens": 1048576,
+                "max_output_tokens": 393216,
+                "binary_volume": "/medha-bench"
+            }
+        }
+    ],
+    "datasets": [
+        {
+            "path": "benchmarks/vendor/deep-swe/tasks",
+            "exclude_task_names": [
+                "helm-unified-manifest-stream",
+                "vulture-persistent-analysis-cache"
+            ]
+        }
+    ]
+}

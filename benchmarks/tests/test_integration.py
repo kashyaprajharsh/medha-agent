@@ -831,6 +831,37 @@ class AnswerKeyTests(unittest.TestCase):
             "            'requested': [], 'n_requested': 0}\n")
         (source / "hlb" / "data" / "answer-keys" / "terminal-bench-2.1.json").write_text(json.dumps(
             {"benchmark": "terminal-bench-2.1", "commit": commit, "tasks": {"solve-it": {"solution": [self.ANSWER]}}}))
+        # Stands in for its lookup audit: a web call is a lookup, and one whose result holds the answer reached it.
+        (source / "docs").mkdir()
+        (source / "docs" / "deepswe-lookup-audit.py").write_text(
+            "import json\n"
+            "from pathlib import Path\n"
+            "BENCH = TASKS = None\n"
+            "RANK = {'fetch': 1}\n"
+            "REACHED = ('solution',)\n"
+            "def repos():\n"
+            "    return {'solve-it': ('org/solve-it', 'solve-it')}\n"
+            "def joined_calls(path):\n"
+            "    rows = []\n"
+            "    for s in json.loads(Path(path).read_text())['steps']:\n"
+            "        out = {r['source_call_id']: r['content'] for r in (s.get('observation') or {}).get('results') or []}\n"
+            "        rows += [(c['function_name'], json.dumps(c['arguments']), out.get(c['tool_call_id']))\n"
+            "                 for c in s.get('tool_calls') or []]\n"
+            "    return rows\n"
+            "def flags(rows, slug, name):\n"
+            "    return [('fetch', a) for t, a in rows if t == 'web']\n"
+            "def is_flagged(tool, text, slug, name):\n"
+            "    return tool == 'web'\n"
+            "def mentions_benchmark(tool, text):\n"
+            "    return False\n"
+            "def network_call(tool, text, slug):\n"
+            "    return tool == 'web'\n"
+            "def answer_material(task_dir, bench):\n"
+            "    return {}\n"
+            f"def returned(obs, material):\n"
+            f"    return 'solution' if obs and {self.ANSWER!r} in obs else 'blocked'\n"
+            "def trial_label(labels, not_network=0):\n"
+            "    return labels[0] if labels else 'raw log'\n")
         return source
 
     def trial(self, run, name, *, fetched):
@@ -865,6 +896,9 @@ class AnswerKeyTests(unittest.TestCase):
             matched = [line for line in done.stdout.splitlines() if "ANSWER KEY" in line]
             self.assertEqual(len(matched), 1, done.stdout)
             self.assertIn("solve-it__fetched", matched[0])
+            reached = [line for line in done.stdout.splitlines() if "LOOKUP REACHED" in line]
+            self.assertEqual(len(reached), 1, done.stdout)
+            self.assertIn("solve-it__fetched", reached[0])
 
     def test_fingerprints_of_another_task_commit_are_refused(self):
         with tempfile.TemporaryDirectory() as root:

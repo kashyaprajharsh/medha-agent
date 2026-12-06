@@ -25,3 +25,5 @@ auth_helper = "dist/host/medha-bench-auth"
 # Each build is uploaded once to this Modal volume; every sandbox copies it from there.
 binary_volume = "medha-bench"
 approval_mode = "benchmark"
+# Medha stops a task at 200 model calls by default; the leaderboard runs its harnesses with no such cap.
+max_turns = 1000

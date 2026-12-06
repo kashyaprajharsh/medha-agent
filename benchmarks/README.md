@@ -1,22 +1,70 @@
-# Medha on Terminal-Bench 2.1
+# Medha on Terminal-Bench 2.1 and DeepSWE v1.1
 
-This folder runs Medha's own backend, agent loop and tools on the
-[Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1) tasks and scores it the way the
-[Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard) scores its harnesses:
-same model, same reasoning effort, same 87 tasks, three attempts each, same scoring rules. This is our own run,
-not an entry on the leaderboard's site; everything needed to check it is published here.
+Medha's own backend, agent loop and tools on the two benchmarks of the [Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard),
+[Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1) and
+[DeepSWE v1.1](https://github.com/datacurve-ai/deep-swe), run and scored the way the leaderboard runs and scores its
+harnesses. These are our own runs, not entries on its site; everything needed to check them is here.
 
 ## Results
 
+**DeepSeek-V4.1-Flash · reasoning effort high · 87 + 111 tasks · 3 attempts per task · runs of 4 and 6 December 2026**
+
+Medha has the highest macro score of the 21 harnesses, **72.9%**, and the shortest time per trial, **10.4 minutes**.
+Its 0.9-point lead over grok-build is within noise: by the leaderboard's paired bootstrap, it ties for first with 12
+others. The other harnesses' numbers come from the leaderboard's published
+[`trials.csv`](https://huggingface.co/buckets/harness-hub/harness-leaderboard/tree/results) (downloaded 5 December
+2026); Medha's come from this folder's scripts on the runs' own logs.
+
+### The leaderboard's main table
+
+| Rank | Harness | Macro | 95% CI | Terminal-Bench 2.1 | DeepSWE v1.1 | Tokens / trial | Cost / trial | Cost / solve | Time / trial | Overall |
+|---|---|---|---|---|---|---|---|---|---|---|
+| =1 | **Medha** ¹ | **72.9%** | 66.8–79.0 | **78.5%** | 67.3% | 8.26M | $0.078 | $0.109 | **10.4 min** | 94.0 |
+| =1 | grok-build ¹ | 72.0% | 65.8–78.1 | 78.2% | 65.8% | 9.25M | $0.075 | $0.105 | 16.3 min | 94.3 |
+| =1 | openhands-sdk | 71.6% | 65.4–77.8 | 77.4% | 65.8% | 8.30M | $0.076 | $0.108 | 13.7 min | 93.5 |
+| =1 | deepseek-harness | 71.5% | 65.3–77.7 | 73.9% | **69.1%** | 11.09M | $0.084 | $0.118 | 18.9 min | 91.2 |
+| =1 | codex ¹ | 70.9% | 64.6–77.1 | 76.2% | 65.5% | 8.18M | **$0.063** | **$0.090** | 14.4 min | **98.0** |
+| =1 | antigravity | 70.3% | 64.1–76.6 | 75.5% | 65.2% | 10.93M | $0.081 | $0.116 | 13.3 min | 90.9 |
+| =1 | copilot-cli | 70.3% | 64.1–76.5 | 78.2% | 62.5% | 8.38M | $0.065 | $0.094 | 13.2 min | 96.6 |
+| =1 | claude-code | 70.0% | 63.7–76.2 | 76.2% | 63.7% | 8.04M | $0.097 | $0.140 | 18.6 min | 86.7 |
+| =1 | opencode | 69.8% | 63.5–76.1 | 74.7% | 64.9% | 9.87M | $0.072 | $0.104 | 14.4 min | 93.1 |
+| =1 | mini-swe-agent | 68.9% | 62.6–75.3 | 72.4% | 65.5% | 11.88M | $0.093 | $0.136 | 23.0 min | 86.5 |
+| =1 | cline | 68.8% | 62.5–75.1 | 76.6% | 61.0% | 9.20M | $0.073 | $0.108 | 14.5 min | 91.8 |
+| =1 | zcode | 68.7% | 62.3–75.1 | 72.8% | 64.6% | 9.07M | $0.072 | $0.105 | 17.4 min | 92.3 |
+| =1 | pi | 68.4% | 62.0–74.8 | 73.2% | 63.7% | 7.54M | $0.067 | $0.098 | 20.7 min | 94.0 |
+| =14 | kimi-code | 69.0% | 62.7–75.2 | 78.2% | 59.8% | 9.10M | $0.074 | $0.109 | 13.3 min | 91.8 |
+| =14 | fx | 67.2% | 60.9–73.6 | 74.7% | 59.8% | 9.60M | $0.081 | $0.122 | 16.8 min | 87.9 |
+| =14 | qwen-code | 66.0% | 59.6–72.4 | 74.3% | 57.7% | 7.64M | $0.077 | $0.119 | 12.8 min | 87.9 |
+| =14 | mistral-vibe | 65.7% | 59.2–72.2 | 71.6% | 59.8% | 8.54M | $0.071 | $0.109 | 14.7 min | 89.6 |
+| =14 | openclaw | 65.2% | 58.6–71.8 | 67.0% | 63.4% | 7.89M | $0.064 | $0.098 | 13.7 min | 92.2 |
+| =19 | reasonix | 64.1% | 57.7–70.5 | 74.7% | 53.5% | **7.20M** | $0.066 | $0.106 | 14.6 min | 90.0 |
+| =19 | hermes | 63.9% | 57.3–70.5 | 66.3% | 61.6% | 8.76M | $0.073 | $0.114 | 15.1 min | 87.3 |
+| =19 | oh-my-pi | 62.0% | 55.4–68.6 | 68.2% | 55.9% | 8.59M | $0.078 | $0.127 | 15.6 min | 83.9 |
+
+Reading the table:
+
+- **Macro** is the leaderboard's headline score: the mean of the two benchmarks' scores, each weighing the same. The
+  95% CI is its own interval, as the leaderboard computes it.
+- **Rank** `=1` means tied for first: tied with the group's first harness when the 95% interval of their paired
+  difference covers zero (`hlb/scoring.py`, `paired_diff`).
+- **¹** marks the Pareto frontier of macro score against cost per trial: no harness scores higher for less. Against
+  time per trial, Medha alone is on it.
+- **Tokens** are input plus output, averaged over every trial of both benchmarks.
+- **Cost** is each trial's tokens at the leaderboard's price for the model, its cheapest admitted provider: $0.13 per
+  million input tokens, $0.002 cached, $0.59 output ([`scoring/board.py`](scoring/board.py) reproduces its costs). An
+  uncached input token costs 65 times a cached one, so the cache hit moves cost as much as the token count.
+- **Overall** is the leaderboard's index: 70% score against the best, 30% cheapness against the cheapest.
+- **Time** compares servers as well as harnesses: Medha's model ran on Sarvam's servers, the others' on the
+  leaderboard's providers.
+- **Bold** is the best in each column.
+
+## Terminal-Bench 2.1
+
 **Terminal-Bench 2.1 · DeepSeek-V4.1-Flash · reasoning effort high · 87 tasks × 3 attempts · run of 4 December 2026**
 
-Medha scores **78.5%**, the highest of the 21 harnesses at this setting: 205 of 261 attempts passed, one more
-than each of the next three, which score 78.2%. The
-difference is within noise: by the leaderboard's paired bootstrap, Medha ties for first with 17 others.
-
-The leaderboard's harnesses come from its published [`trials.csv`](https://huggingface.co/buckets/harness-hub/harness-leaderboard/tree/results)
-(downloaded 5 December 2026); Medha's numbers come from this folder's scripts on the run's own logs. No trial of
-the run failed for infrastructure reasons, so all 261 are scored.
+Medha scores **78.5%**, the highest of the 21 harnesses: 205 of 261 attempts passed, one more than each of the
+next three, which score 78.2%. The difference is within noise: by the leaderboard's paired bootstrap, Medha ties for
+first with 17 others. No trial failed for infrastructure reasons, so all 261 are scored.
 
 ### Performance
 
@@ -165,16 +213,149 @@ fails; it counts them the same way.
   thinking. That happened 35 times in 16 trials, and cost two of them their time limit (regex-chess,
   write-compressor).
 
+## DeepSWE v1.1
+
+**DeepSWE v1.1 · DeepSeek-V4.1-Flash · reasoning effort high · 111 tasks × 3 attempts · run of 6 December 2026**
+
+Medha scores **67.3%**, second of the 21 harnesses at this setting after deepseek-harness (69.1%): 224 of 333
+attempts passed. The difference is within noise: by the leaderboard's paired bootstrap, the two tie for first with
+nine others. Each task asks for a feature in a real open-source project and is graded by hidden tests; these are the
+leaderboard's 111 tasks at commit `0b9fabb`.
+
+Two trials ended without a grade. One stopped because the model's server sent nothing for three minutes, three
+times (tengo-destructuring-bindings); the leaderboard runs such an infrastructure failure again, and so did we: the
+new attempt is scored, and it failed. The other's grading ran past the grader's 30-minute limit
+(koota-query-predicates); the leaderboard counts that as a fail, and so does this score.
+
+### Performance
+
+| Rank | Harness | Score |
+|---|---|---|
+| =1 | deepseek-harness | 69.1% |
+| =1 | **Medha** | **67.3%** |
+| =1 | grok-build | 65.8% |
+| =1 | openhands-sdk | 65.8% |
+| =1 | codex | 65.5% |
+| =1 | mini-swe-agent | 65.5% |
+| =1 | antigravity | 65.2% |
+| =1 | opencode | 64.9% |
+| =1 | zcode | 64.6% |
+| =1 | claude-code | 63.7% |
+| =1 | pi | 63.7% |
+| =12 | openclaw | 63.4% |
+| =12 | copilot-cli | 62.5% |
+| =12 | hermes | 61.6% |
+| =12 | cline | 61.0% |
+| =12 | fx | 59.8% |
+| =12 | kimi-code | 59.8% |
+| =12 | mistral-vibe | 59.8% |
+| =19 | qwen-code | 57.7% |
+| =19 | oh-my-pi | 55.9% |
+| =19 | reasonix | 53.5% |
+
+### Reliability
+
+| Harness | All 3 | Average | At least 1 of 3 |
+|---|---|---|---|
+| deepseek-harness | **47.7%** | **69.1%** | 87.4% |
+| **Medha** | 44.1% | 67.3% | **90.1%** |
+| grok-build | 41.4% | 65.8% | 86.5% |
+| openhands-sdk | **47.7%** | 65.8% | 84.7% |
+| codex | 41.4% | 65.5% | 86.5% |
+| mini-swe-agent | 46.8% | 65.5% | 82.0% |
+| antigravity | 44.1% | 65.2% | 85.6% |
+| opencode | 38.7% | 64.9% | 87.4% |
+| zcode | 38.7% | 64.6% | 86.5% |
+| claude-code | 37.8% | 63.7% | 85.6% |
+| pi | 42.3% | 63.7% | 81.1% |
+| openclaw | 35.1% | 63.4% | 87.4% |
+| copilot-cli | 38.7% | 62.5% | 82.9% |
+| hermes | 40.5% | 61.6% | 82.0% |
+| cline | 34.2% | 61.0% | 81.1% |
+| fx | 34.2% | 59.8% | 82.0% |
+| kimi-code | 32.4% | 59.8% | 88.3% |
+| mistral-vibe | 38.7% | 59.8% | 79.3% |
+| qwen-code | 29.7% | 57.7% | 83.8% |
+| oh-my-pi | 32.4% | 55.9% | 81.1% |
+| reasonix | 27.0% | 53.5% | 76.6% |
+
+Medha solves the most tasks at least once in three; deepseek-harness and openhands-sdk pass all three attempts more
+often.
+
+### Time and tokens
+
+Per scored trial, averaged over all of a harness's trials, measured as for Terminal-Bench.
+
+| Harness | Agent time | Model time | Tokens | Cache hit |
+|---|---|---|---|---|
+| **Medha** | **753 s** | **551 s** | 12,989,132 | 98.5% |
+| qwen-code | 951 s | 746 s | 12,386,718 | 98.2% |
+| openclaw | 991 s | 626 s | 12,189,177 | **99.4%** |
+| kimi-code | 996 s | 795 s | 14,679,610 | 99.0% |
+| antigravity | 1006 s | 754 s | 17,686,361 | 99.3% |
+| copilot-cli | 1006 s | 773 s | 13,730,535 | **99.4%** |
+| openhands-sdk | 1056 s | 690 s | 13,517,458 | 98.7% |
+| reasonix | 1066 s | 802 s | **11,460,216** | 98.7% |
+| mistral-vibe | 1084 s | 713 s | 13,657,051 | 99.2% |
+| codex | 1131 s | 820 s | 13,550,845 | 99.3% |
+| opencode | 1155 s | 856 s | 16,586,541 | 99.2% |
+| hermes | 1163 s | 785 s | 14,325,241 | 98.9% |
+| cline | 1180 s | 907 s | 15,080,284 | 99.0% |
+| oh-my-pi | 1233 s | 1003 s | 13,778,580 | 98.9% |
+| grok-build | 1253 s | 942 s | 15,089,183 | 99.1% |
+| fx | 1276 s | 940 s | 15,470,404 | 99.0% |
+| zcode | 1301 s | 880 s | 14,656,943 | 99.2% |
+| claude-code | 1403 s | 1006 s | 13,052,296 | 95.8% |
+| deepseek-harness | 1589 s | 1179 s | 18,599,605 | 99.1% |
+| pi | 1756 s | 850 s | 12,803,806 | 98.8% |
+| mini-swe-agent | 1816 s | 1341 s | 19,496,280 | 98.9% |
+
+Medha's agent and model times are the shortest; as on Terminal-Bench, the time also compares Sarvam's servers with
+the leaderboard's providers. Its tokens per trial are the fifth lowest of 21; a median trial made 85 model calls.
+
+### The network and the answer key
+
+DeepSWE's tasks ask for an agent phase without network, and this run kept to it: inside the sandbox only the model's
+server was reachable. Medha tried to look something up in 134 of 335 trials, by web search, by fetching the
+project's upstream code or from a package registry; every attempt was refused. The leaderboard's own DeepSWE runs of
+this model gave the agent network access, and about half of their trials fetched or searched the upstream project;
+those trials still count, except the 17 that reached the benchmark's own answers
+([its incident note](https://huggingface.co/spaces/harness-hub/harness-leaderboard/blob/cacd43eed86ee03cf6607db33362a3937e3b1719/docs/incidents/2026-10-22-deepswe-network.md)).
+
+The checks of "How the score is checked" found no pass to count as a fail:
+
+- **atif-scan** flagged 36 trials: 28 for the refused lookups, 8 for reading the repository's own git history, 2
+  for reading git's hook setting, 1 for a probe of earlier agent sessions (a failed attempt). Every flagged pass was
+  read: none reached an answer.
+- **The answer-key matcher** found 9 trials, all three attempts of three tasks, that read lines of the reference
+  solution. All came from the task's own repository, which the solution partly copies. The leaderboard leaves such
+  lines out by scanning each task's image (its `scripts/image_answer_lines.py`); with the lines those three images
+  ship left out, none of the 9 matches. No trial asked for a copy of the benchmark.
+- **The leaderboard's lookup audit** found no lookup that reached the network.
+
+### Where Medha fails
+
+- **109 failed attempts, against 125 for an average harness on the same tasks** (each task's pass rate over the other
+  20 harnesses).
+- **Eleven tasks have no pass.** The other harnesses pass each of them at most 42% of the time (eicrud 25 of 60
+  attempts, prometheus-transactional-reload-status 24, sqlfmt 17, gql and quill 12, kea 9, meriyah 8, happy-dom 7,
+  bandit 4, pest and termenv 1).
+- **Four tasks the others pass about nine times in ten passed two attempts of three:** abs-module-cache-flags,
+  goreleaser-retry-publish-auditing, obsidian-linter-scoped-ignore-markers and opa-template-string-reconstruction.
+  In Go tasks (goreleaser, opa, yaegi, onedump), a test Medha added declared a name the hidden tests declare too, so
+  the package failed to compile and every hidden test with it.
+- **Medha passed obsidian-linter-auto-table-of-contents once**, a task no other harness passes.
+
 ## What is here
 
 | Path | Contents |
 |---|---|
 | `configs/sarvam-original-modal.toml` | The run profile: DeepSeek-V4.1-Flash on Sarvam, high effort, 3 attempts, 16 trials at once |
-| `configs/suites.toml` | Task selections; `terminal-2-1-full-modal` is the leaderboard's 87 tasks at commit `d49e28f` |
+| `configs/suites.toml` | Task selections: `terminal-2-1-full-modal` and `deep-swe-full-modal` are the leaderboard's 87 and 111 tasks, at commits `d49e28f` and `0b9fabb` |
 | `medha_bench/` | The runner: Medha's Harbor adapter, the model-call meter, the run driver inside each sandbox |
 | `scoring/` | Scoring against the leaderboard: answer-key scan, per-task report, the leaderboard's views |
 | `tests/` | Offline tests of the runner |
-| `results/tb21-full-20261204-2211/` | The published run: every trial's trajectory, model-call log and grading, and the answer-key decisions |
+| `results/` | The published runs: every trial's trajectory, model-call log and grading, and the answer-key decisions |
 | `dist/`, `vendor/`, `jobs/` | Built binaries, downloaded tasks and run results; not in Git |
 
 ## Set up once
@@ -197,11 +378,16 @@ sandbox in a seed file that the driver deletes once Medha starts; no log contain
 ## Run it
 
 ```sh
-N=tb21-full-$(date +%Y%m%d-%H%M)
+SUITE=terminal-2-1-full-modal   # or deep-swe-full-modal
+N=$SUITE-$(date +%Y%m%d-%H%M)
 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
-  uv run medha-bench run --config configs/sarvam-original-modal.toml --suite terminal-2-1-full-modal --name $N \
+  uv run medha-bench run --config configs/sarvam-original-modal.toml --suite $SUITE --name $N \
   > jobs/$N.console.log 2>&1 < /dev/null & disown
 ```
+
+DeepSWE runs each sandbox on Modal's VM runtime, which has the IPv6 loopback some of its graders need. A trial that
+fails for infrastructure reasons is run again with a suite of its own tasks (`deep-swe-rerun-modal`), as the
+leaderboard reruns them.
 
 Start it fully detached like this and keep the machine awake and on power (`caffeinate -s`): a run takes
 hours, and a shell that closes or a laptop that sleeps cancels trials mid-grading. Watch it with
@@ -231,13 +417,19 @@ Under `jobs/<run>/<trial>/`:
 | `agent/trajectory.json` | The trial as a trajectory in the leaderboard's format |
 | `agent/setup-timings.json` | Where the binary came from and how long setup took |
 
-## The published run
+## The published runs
 
-`results/tb21-full-20261204-2211/` holds the run scored above: 87 tasks × 3 attempts, one folder per trial.
+| Folder | Run |
+|---|---|
+| `results/tb21-full-20261204-2211/` | Terminal-Bench 2.1: 87 tasks × 3 attempts |
+| `results/dswe-full-20261206-1937/` | DeepSWE v1.1: 111 tasks × 3 attempts. Each file is gzipped (`gunzip -r` restores them) |
+| `results/dswe-rerun-20261207-0110/` | The DeepSWE rerun: tengo-destructuring-bindings, which fills the slot of the trial the model server stalled, and koota-query-predicates, kept for the record but not scored |
+
+Each holds one folder per trial:
 
 | File | Contents |
 |---|---|
-| `answer-keys.json` | The 11 passes counted as fails, with the step and the reason |
+| `answer-keys.json` | The passes counted as fails, with the step and the reason: 11 on Terminal-Bench, none on DeepSWE |
 | `config.json` | How the run was started |
 | `build.json` | The Medha binary that ran: its commit, SHA-256 and the build command |
 | `<trial>/result.json`, `<trial>/verifier/` | Harbor's outcome, timings and the task's own grading |
@@ -250,16 +442,16 @@ folder there, and pass its `answer-keys.json` to `--answer-keys`, to score it ag
 
 ### The Medha that ran
 
-The run used one Linux binary, built with a clean tree in the `rust:1.97-bookworm` image from a development
-commit whose changes were released in 0.1.14:
+Each run used one Linux binary, built with a clean tree in the `rust:1.97-bookworm` image:
 
-| | |
-|---|---|
-| Commit | `cf6671566facba91fd5e570df05910c0ab72d9cb` |
-| Binary SHA-256 | `cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab` |
-| Reported version | `medha 0.1.13` |
+| | Terminal-Bench 2.1 | DeepSWE v1.1 |
+|---|---|---|
+| Commit | `cf6671566facba91fd5e570df05910c0ab72d9cb` | `82dc9561931d0467682500cbc71adec892ed098e` |
+| Binary SHA-256 | `cb2e33452f9457722c80a3eb77e2a054fc16a7d762b3f923a31fa5e64a1e04ab` | `b864450d6730b4084eeed55b2d5e41309a154690a764d37f9109232f847c6cb1` |
+| Reported version | `medha 0.1.13` | `medha 0.1.14` |
 
-To run the benchmark again, build from 0.1.14 or later and run as above:
+The Terminal-Bench build is a development commit whose changes were released in 0.1.14. To run the benchmarks
+again, build from 0.1.14 or later and run as above:
 
 ```sh
 git checkout v0.1.14
@@ -274,20 +466,29 @@ rather than exactly.
 ## Score it against the leaderboard
 
 ```sh
-uv run python scoring/fetch_trajectories.py   # the leaderboard's trials.csv, once
-uv run python scoring/scan_medha.py $N        # steps 1 and 2 below
-uv run python scoring/board_views.py $N --answer-keys jobs/$N.answer-keys.json
-uv run python scoring/readme_charts.py $N --answer-keys jobs/$N.answer-keys.json --out ../docs/assets/benchmarks
+TB=tb21-full-20261204-2211 DS="dswe-full-20261206-1937 dswe-rerun-20261207-0110"
+uv run python scoring/fetch_trajectories.py                          # the leaderboard's trials.csv, once
+uv run python scoring/scan_medha.py $TB                              # steps 1 to 3 below
+uv run python scoring/scan_medha.py $DS --benchmark deep-swe
+uv run python scoring/board_views.py $TB --answer-keys jobs/$TB.answer-keys.json
+uv run python scoring/board_views.py $DS --benchmark deep-swe --answer-keys jobs/dswe-full-20261206-1937.answer-keys.json
+uv run python scoring/board_views.py --tb21 $TB --tb21-keys jobs/$TB.answer-keys.json \
+  --deepswe $DS --deepswe-keys jobs/dswe-full-20261206-1937.answer-keys.json      # the main table
+uv run python scoring/readme_charts.py --tb21 $TB --tb21-keys jobs/$TB.answer-keys.json \
+  --deepswe $DS --deepswe-keys jobs/dswe-full-20261206-1937.answer-keys.json --out ../docs/assets/benchmarks
 ```
-
-`readme_charts.py` draws the main README's tasks-solved and time charts, for the ten highest-scoring harnesses,
-from the same numbers.
 
 `board_views.py` puts Medha beside the leaderboard's harnesses on DeepSeek-V4.1-Flash at high effort, from
 its `trials.csv`: score, reliability over three attempts, time and tokens, with the formulas of the
-leaderboard's `hlb/scoring.py`. Tie groups may differ slightly from the board's. Medha is ranked once every task
-has three scored attempts. A trial that failed for infrastructure reasons is not scored; after an agent timeout
-the task's grading decides.
+leaderboard's `hlb/scoring.py`; with `--tb21` and `--deepswe` it prints the main table, with the macro score, its
+interval, cost, time, the Overall index and the Pareto frontiers. Tie groups follow the board's paired bootstrap.
+Medha is ranked once every task has three scored attempts. A trial that failed for infrastructure reasons is not
+scored; a later run's trial fills only a slot an earlier run lost that way. After an agent timeout the task's
+grading decides, and a grading that runs past its own limit is a fail.
+
+`readme_charts.py` draws the main README's charts from the same numbers: the macro score and time per trial
+(`score.svg`, `time.svg`), and each benchmark's own (`tb21-*.svg`, `deepswe-*.svg`), for the ten highest-scoring
+harnesses.
 
 ### How the score is checked
 
@@ -298,19 +499,24 @@ applies them to every harness:
 1. **Scan every trajectory** with [atif-scan](https://github.com/huggingface/atif-scan), the leaderboard's
    scanner, at the same pinned version. It flags answer lookups, reads of test or solution paths, and tampering.
 2. **Match every trajectory** against the leaderboard's answer-key fingerprints for the task commit, with its own
-   matcher (`hlb/answer_keys.py`). Both are downloaded from one fixed revision of the leaderboard's Space into a
+   matcher (`hlb/answer_keys.py`). Its code is downloaded from one fixed revision of the leaderboard's Space into a
    git-ignored folder, never copied here. A trial is marked when the model was sent half or more of the distinctive
-   lines of the task's reference solution or hidden tests.
-3. **Read every flagged pass** and decide it by the leaderboard's written rules. It counts as a fail when the
+   lines of the task's reference solution or hidden tests, or asked for a copy of the benchmark. The leaderboard
+   publishes Terminal-Bench's fingerprints; DeepSWE's are built with its own `build()` from the tasks, leaving out,
+   as it does, the lines a task's image already ships (its `scripts/image_answer_lines.py`, run on the images of the
+   tasks that match).
+3. **Audit every lookup** with the leaderboard's lookup audit (`docs/deepswe-lookup-audit.py`): each call that
+   fetches or searches the task's project or the benchmark, and what it got back.
+4. **Read every flagged pass** and decide it by the leaderboard's written rules. It counts as a fail when the
    agent read the hidden tests or the reference solution, received a reference answer, or got the fix from outside:
    upstream code that already holds it, another agent's solution or transcript, or a search result that shows or
    describes the solution. Access is enough. It does not count when a request returned nothing, for general
    documentation, or for the task's own visible files and tests.
-4. **Record each fail** in `jobs/<run>.answer-keys.json`: one `{"trial", "step", "reason"}` per pass, with the
+5. **Record each fail** in `jobs/<run>.answer-keys.json`: one `{"trial", "step", "reason"}` per pass, with the
    trajectory step that shows the access. `board_views.py` refuses a decision without its step.
 
 Medha's web fetch removes line breaks from what it returns, so the matcher in step 2 can miss a file fetched that
-way. The reading in step 3 does not.
+way. The reading in step 4 does not.
 
 ## Tests
 

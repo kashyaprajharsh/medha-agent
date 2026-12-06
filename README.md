@@ -32,51 +32,26 @@ workflows, and code, in a desktop app or your terminal.*
 
 ---
 
-## Benchmark: Terminal-Bench 2.1
-
-**78.5%, the top score of 21 harnesses** on [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
-with the same model (DeepSeek-V4.1-Flash, reasoning effort high), in our own run scored by the rules of the
-[Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard): 87 tasks, three attempts
-each. Medha passed 205 of 261 attempts, one more than the next three (204, 78.2%); that margin is within noise,
-so Medha ties for first. Medha also finishes a task fastest on average and solves the most tasks at least once in
-three (90.8%). Every trial is published in [benchmarks/results](benchmarks/results/tb21-full-20261204-2211), with the build
-that ran.
-
-<img src="docs/assets/benchmarks/score.svg" alt="Tasks solved on Terminal-Bench 2.1 with DeepSeek-V4.1-Flash at high effort, top 10 of 21 harnesses: Medha 78.5%, copilot-cli, grok-build and kimi-code 78.2%, openhands-sdk 77.4%, cline 76.6%, claude-code and codex 76.2%, antigravity 75.5%, fx 74.7%" width="860">
-
-<img src="docs/assets/benchmarks/time.svg" alt="Average time per task for the same 10 harnesses: Medha 464 s, cline 481 s, copilot-cli 513 s, up to claude-code 752 s" width="860">
-
-| Harness | Tasks solved | Time per task | Tokens per task | Cache hit |
-|---|---|---|---|---|
-| **Medha** | **78.5%** | **464 s** | 2.24M | 96.8% |
-| copilot-cli | 78.2% | 513 s | 1.54M | 97.5% |
-| grok-build | 78.2% | 626 s | 1.80M | 97.1% |
-| kimi-code | 78.2% | 550 s | 1.98M | 97.2% |
-| openhands-sdk | 77.4% | 526 s | 1.61M | 97.9% |
-| cline | 76.6% | 481 s | 1.69M | 97.3% |
-| claude-code | 76.2% | 752 s | 1.49M | 95.3% |
-| codex | 76.2% | 527 s | 1.33M | 98.2% |
-| antigravity | 75.5% | 531 s | 2.30M | 98.2% |
-| fx | 74.7% | 660 s | 2.12M | 97.0% |
-
-Tokens are input plus output; cache hit is the share of input the provider served from its cache. Medha's
-token count comes from how this run was set up: it gave the model its full 1M-token window, so Medha never
-trimmed its context (it starts at about 393k, and no trial got that far), and it ran with all 24 tools rather
-than its six-tool Core set. Medha's typical trial used a mid-table number of tokens; a few long ones raised the
-average. [The breakdown](benchmarks/README.md#time-and-tokens).
-
-Other harnesses' numbers are the leaderboard's own published trials. Medha's model ran on Sarvam's servers and
-theirs on the leaderboard's providers, so time also compares servers. Eleven of Medha's passes counted as fails
-because the agent found the task's answer online, as the leaderboard counts them for every harness. Every table,
-the method and how to rerun it: **[benchmarks/README.md](benchmarks/README.md)**.
-
----
-
 Most agents ask you to trust the model. MEDHA doesn't.
 
-Every action a model proposes runs **validate → police → approve when required → execute → observe**. When configured, a deterministic verifier follows turns containing local-effect tools. Unregistered tools are denied. Shell commands are read with a real bash grammar and run inside native OS isolation where available: work inside your folder runs, anything outside it asks, a command no approval makes safe (deleting your home folder, `sudo`, formatting a disk) is refused, and a command that writes is backed up first so you can undo it. If native confinement is unavailable, Linux refuses command execution; macOS can fall back to host execution, and Windows runs without an OS sandbox. The command reader and approval gate still apply to host execution. Nothing the model *says* causes an effect; only an authorized tool intent does, and every intent, decision and result lands in an append-only, hash-chained event log you can rewind, audit or fork.
+Every action the model proposes is **validated, checked against policy, approved when it needs to be, and only then
+run**:
 
-It runs on whatever model you have: a local Ollama or vLLM server, any OpenAI-compatible provider, OpenAI's Responses API, your ChatGPT plan through **Continue with ChatGPT**, or Gemini natively.
+- **Nothing runs on the model's word.** Unregistered tools are denied, and only an authorized tool call has an
+  effect. When configured, a deterministic verifier checks every turn that used a tool with local effects.
+- **Shell commands are read before they run**, with a real bash parser. Work inside your folder runs; anything
+  outside it asks; a command no approval makes safe (`sudo`, deleting your home folder, formatting a disk) is refused.
+  A command that writes is backed up first, so you can undo it.
+- **Native OS isolation where available.** Without it, Linux refuses to run commands, macOS can fall back to the
+  host, and Windows runs without an OS sandbox; the command reader and approval gate still apply.
+- **Everything is on the record.** Every intent, decision and result lands in an append-only, hash-chained event log
+  you can rewind, audit or fork.
+
+It runs on whatever model you have: Ollama or vLLM locally, any OpenAI-compatible provider, OpenAI's Responses API,
+your ChatGPT plan through **Continue with ChatGPT**, or Gemini natively.
+
+**72.9% on the [Harness Leaderboard's](https://huggingface.co/spaces/harness-hub/harness-leaderboard) benchmarks**: the highest macro score of 21 harnesses, and the fastest
+per trial, in our own runs scored by its rules. [Benchmarks](#benchmarks)
 
 ## Install
 
@@ -306,6 +281,45 @@ decisions are audited and may deny, ask, or add context, but never grant access.
 **CI for cognition.** `medha gate` scores fixture runs with deterministic checks (exit codes, file diffs, tools used) and returns promote / hold / reject.
 
 📖 **[Read docs/WHAT_IS_MEDHA.md](docs/WHAT_IS_MEDHA.md)** for how every one of these actually works.
+
+## Benchmarks
+
+[Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1) (87 tasks) and
+[DeepSWE v1.1](https://github.com/datacurve-ai/deep-swe) (111 tasks), run the way the [Harness Leaderboard](https://huggingface.co/spaces/harness-hub/harness-leaderboard)
+runs them: DeepSeek-V4.1-Flash at high reasoning effort, three attempts per task, scored by its rules. The other
+harnesses are the leaderboard's published trials; Medha's are our own runs.
+
+<img src="docs/assets/benchmarks/score.svg" alt="Macro score over Terminal-Bench 2.1 and DeepSWE v1.1 with DeepSeek-V4.1-Flash at high effort, top 10 of 21 harnesses: Medha 72.9%, grok-build 72.0%, openhands-sdk 71.6%, deepseek-harness 71.5%, codex 70.9%, antigravity and copilot-cli 70.3%, claude-code 70.0%, opencode 69.8%, kimi-code 69.0%" width="860">
+
+| Harness | Macro | Terminal-Bench 2.1 | DeepSWE v1.1 | Tokens / trial | Cost / trial | Time / trial |
+|---|---|---|---|---|---|---|
+| **Medha** | **72.9%** | **78.5%** | 67.3% | 8.26M | $0.078 | **10.4 min** |
+| grok-build | 72.0% | 78.2% | 65.8% | 9.25M | $0.075 | 16.3 min |
+| openhands-sdk | 71.6% | 77.4% | 65.8% | 8.30M | $0.076 | 13.7 min |
+| deepseek-harness | 71.5% | 73.9% | **69.1%** | 11.09M | $0.084 | 18.9 min |
+| codex | 70.9% | 76.2% | 65.5% | 8.18M | **$0.063** | 14.4 min |
+| antigravity | 70.3% | 75.5% | 65.2% | 10.93M | $0.081 | 13.3 min |
+| copilot-cli | 70.3% | 78.2% | 62.5% | 8.38M | $0.065 | 13.2 min |
+| claude-code | 70.0% | 76.2% | 63.7% | 8.04M | $0.097 | 18.6 min |
+| opencode | 69.8% | 74.7% | 64.9% | 9.87M | $0.072 | 14.4 min |
+| kimi-code | 69.0% | 78.2% | 59.8% | 9.10M | $0.074 | 13.3 min |
+
+Macro is the mean of the two benchmark scores. Medha's 0.9-point lead is within noise: it ties for first with 12
+others (95% CI 66.8–79.0%). **Bold** is the best of all 21.
+
+<img src="docs/assets/benchmarks/time.svg" alt="Average time per trial for the same 10 harnesses: Medha 10.4 min, copilot-cli 13.2 min, up to deepseek-harness 18.9 min" width="860">
+
+<img src="docs/assets/benchmarks/tb21-score.svg" alt="Tasks solved on Terminal-Bench 2.1, top 10 of 21 harnesses: Medha 78.5%, copilot-cli, grok-build and kimi-code 78.2%, openhands-sdk 77.4%" width="430"> <img src="docs/assets/benchmarks/deepswe-score.svg" alt="Tasks solved on DeepSWE v1.1, top 10 of 21 harnesses: deepseek-harness 69.1%, Medha 67.3%, openhands-sdk and grok-build 65.8%, codex and mini-swe-agent 65.5%" width="430">
+
+- **Answer access counts as a fail.** 11 Terminal-Bench passes found the answer online and count as fails; on
+  DeepSWE, none did.
+- **DeepSWE ran offline**, as the benchmark specifies. The leaderboard's own DeepSWE runs of this model had network
+  access.
+- **Cost** is each trial's tokens at the leaderboard's price for the model: $0.13 per million input tokens, $0.002
+  cached, $0.59 output.
+- **Servers.** Medha's model ran on Sarvam's servers, the others' on the leaderboard's providers.
+
+Full tables, method and every trial: **[benchmarks/README.md](benchmarks/README.md)**.
 
 ## Configuration
 

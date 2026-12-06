@@ -38,6 +38,13 @@ def usage(trial_dir):
             "model_s": sum(r.get("elapsed_s") or 0 for r in calls)}
 
 
+def task_name(trial_dir):
+    """The trial's task; Harbor cuts a long task name short in the folder's name."""
+    result = os.path.join(trial_dir, "result.json")
+    name = json.load(open(result)).get("task_name") if os.path.isfile(result) else None
+    return (name or os.path.basename(trial_dir).rsplit("__", 1)[0]).rsplit("/", 1)[-1]
+
+
 def medha_trials(runs):
     rows = []
     for run in runs:
@@ -45,12 +52,12 @@ def medha_trials(runs):
             trial_dir = os.path.join(JOBS, run, name)
             if "__" not in name or not os.path.isdir(trial_dir):
                 continue
-            row = {"task": name.rsplit("__", 1)[0], "trial": name, "outcome": outcome(trial_dir)}
+            row = {"task": task_name(trial_dir), "trial": name, "outcome": outcome(trial_dir)}
             u = usage(trial_dir) if row["outcome"] in ("pass", "fail") else None
             if u:
                 # A call cut off at the time limit has no usage; what was observed is spent at least.
                 inp, out = u["observed_input_tokens"], u["observed_output_tokens"]
-                row.update(calls=u["requests"], inp=inp, out=out, partial=not u.get("complete"),
+                row.update(calls=u["requests"], inp=inp, out=out, cached=u["cached_input_tokens"] or 0, partial=not u.get("complete"),
                            cost=cost(inp, u["cached_input_tokens"] or 0, out),
                            model_s=u["model_s"], agent_s=harbor_agent_s(trial_dir))
             rows.append(row)

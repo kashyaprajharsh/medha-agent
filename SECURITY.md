@@ -25,7 +25,7 @@ does not guarantee a fix or backport for every affected release.
 
 ## Report a vulnerability privately
 
-Email [reeturaj.harsh@manojavamlabs.com](mailto:reeturaj.harsh@manojavamlabs.com) with the subject
+Email [hello@manojavamlabs.com](mailto:hello@manojavamlabs.com) with the subject
 `[Medha security] <short summary>`.
 
 If GitHub private vulnerability reporting is enabled for the repository, you
